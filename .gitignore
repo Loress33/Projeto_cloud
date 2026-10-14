@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+*.db
+.pytest_cache/
+
+# Terraform (etapa 2)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# Enunciado do projeto
+*.pdf

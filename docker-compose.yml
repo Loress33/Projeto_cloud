@@ -1,0 +1,72 @@
+# Ambiente local: Postgres (faz o papel do RDS), Ollama (modelo open source)
+# e o chatbot. Uso: docker compose up --build  ->  http://localhost:8000
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: pokemart
+      POSTGRES_USER: pokemart
+      POSTGRES_PASSWORD: pokemart
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pokemart -d pokemart"]
+      interval: 5s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    # Sobe o servidor, baixa o modelo na primeira execução (fica no volume) e
+    # cria a variante "pokemart-llm" com o número de threads fixo. Por padrão o
+    # Ollama usa todas as threads (16 aqui), o que trava a máquina e, medido
+    # num i5-12500H, gerou texto mais devagar que 8 threads (6,4 vs 8,6 tokens/s).
+    # Não use limite "cpus" junto: menos núcleos que threads deixa tudo lento.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        ollama serve &
+        sleep 3
+        ollama pull ${LLM_MODEL:-qwen2.5:7b}
+        printf 'FROM ${LLM_MODEL:-qwen2.5:7b}\nPARAMETER num_thread ${OLLAMA_THREADS:-8}\n' > /tmp/Modelfile
+        ollama create pokemart-llm -f /tmp/Modelfile
+        wait
+    volumes:
+      - ollama:/root/.ollama
+    ports:
+      - "11434:11434"
+    healthcheck:
+      test: ["CMD", "ollama", "show", "pokemart-llm"]
+      interval: 10s
+      retries: 3
+      # Na primeira execução o modelo (~4,7 GB) é baixado; falhas durante
+      # esse período não contam, então uma internet lenta não derruba a subida.
+      start_period: 30m
+    # Com GPU NVIDIA (nvidia-container-toolkit), descomente:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  chatbot:
+    build: ./chatbot
+    environment:
+      DATABASE_URL: postgresql+psycopg://pokemart:pokemart@db:5432/pokemart
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://ollama:11434/v1}
+      # Variante criada pelo serviço ollama acima. Com LLM_BASE_URL apontando
+      # para outro servidor, defina CHATBOT_LLM_MODEL com o nome do modelo de lá.
+      LLM_MODEL: ${CHATBOT_LLM_MODEL:-pokemart-llm}
+      LLM_API_KEY: ${LLM_API_KEY:-ollama}
+      LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-600}
+      LOG_LEVEL: INFO
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  ollama:
