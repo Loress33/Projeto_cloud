@@ -7,195 +7,202 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://images.pokemontcg.io">
-  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600&family=Barlow+Semi+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
   <style>
-    /* Paleta: azul do telhado da Poké Mart + amarelo da borda das cartas. */
+    /* O balcão da Poké Mart. À esquerda a conversa com o Ash, numa folha clara;
+       à direita o palco azul, onde a carta de que se fala aparece grande, e embaixo
+       a mão de cartas da lista. Campos de cor chapada: azul do telhado, amarelo
+       da borda das cartas. Botões em pílula, cartas com cantos de carta. */
     :root {
       --mart: #1F4C9E;
       --mart-deep: #163A7C;
       --mart-line: #2C5DB4;
-      --border-yellow: #F7D23E;
-      --stock: #F7F9FC;
-      --ink: #182033;
-      --ink-soft: #4A5570;
-      --gold: #C9962A;
-      --silver: #8E99AD;
-      --danger: #C8372D;
-      --bubble-bot: var(--stock);
-      --bubble-bot-text: var(--ink);
-      --panel: #E8EDF6;
-      --panel-text: var(--ink);
-      --pocket: #D9E1EF;
+      --yellow: #F7D23E;
+      --yellow-hover: #FFE068;
+      --on-stage: #FFFFFF;
+      --on-stage-muted: #C9D6F2;
 
-      --font-display: "Barlow Semi Condensed", "Arial Narrow", sans-serif;
-      --font-body: "Lexend", system-ui, sans-serif;
+      --pane: #F7F9FC;
+      --pane-raised: #E8EDF6;
+      --pane-active: #DCE3F0;
+      --ink: #182033;
+      --muted: #4F5A73;
+      --control: #B4BFD6;
+      --line: #E1E7F1;
+      --accent: #1F4C9E;
+      --accent-ink: #FFFFFF;
+      --gold: #8a6212;
+      --silver: #6b7488;
+      --positive: #1e7b4f;
+      --negative: #C8372D;
+      --stock-low: #a64b08;
+      --warn-bg: #FFF1C2;
+      --warn-ink: #7A5300;
+      --scrim: rgba(12, 18, 32, .5);
+
+      --font: "Bricolage Grotesque", system-ui, sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, monospace; /* taste-skill-ignore: só números de pedido */
+      --bar-h: 60px;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --mart: #122D63;
-        --mart-deep: #0D2250;
-        --mart-line: #1D3D7D;
-        --bubble-bot: #1C2D52;
-        --bubble-bot-text: #E7ECF7;
-        --panel: #16264A;
-        --panel-text: #E7ECF7;
-        --pocket: #1E3260;
-        --ink-soft: #AFC0E4;
+        --mart: #14337A;
+        --mart-deep: #0D2457;
+        --mart-line: #2A4FA6;
+        --pane: #0F1115;
+        --pane-raised: #1A1D24;
+        --pane-active: #262B36;
+        --ink: #EEF1F8;
+        --muted: #A9B2C6;
+        --control: #454C5C;
+        --line: #232834;
+        --accent: #86ABF0;
+        --accent-ink: #0F1115;
+        --gold: #E0B34F;
+        --silver: #A3ACBF;
+        --positive: #3FC07A;
+        --negative: #FF8C7F;
+        --stock-low: #F5B454;
+        --warn-bg: #2A2110;
+        --warn-ink: #F5B454;
+        --scrim: rgba(0, 0, 0, .65);
       }
     }
 
     * { box-sizing: border-box; }
     html, body { height: 100%; }
     body {
-      margin: 0; display: flex; flex-direction: column;
-      background: var(--mart); color: var(--stock);
-      font: 16px/1.5 var(--font-body);
+      margin: 0; height: 100dvh; overflow: hidden; background: var(--mart); color: var(--ink);
+      font: 400 15px/1.5 var(--font);
+      display: grid; grid-template-rows: var(--bar-h) minmax(0, 1fr);
     }
+    h1, h2, h3, p { margin: 0; }
     button { font: inherit; color: inherit; cursor: pointer; }
     button:disabled { cursor: default; }
-    :focus-visible { outline: 3px solid var(--border-yellow); outline-offset: 2px; }
+    :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+    .chat :focus-visible, .drawer :focus-visible, dialog :focus-visible { outline-color: var(--accent); }
 
-    /* Botões */
+    /* Botões: pílulas. Primário em azul na folha, em amarelo no palco. */
     .btn-primary {
-      border: 0; border-radius: 10px; background: var(--border-yellow); color: var(--ink);
-      font: 800 18px/1 var(--font-display); letter-spacing: .3px; padding: 12px 18px;
+      border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink);
+      font: 700 15px/1 var(--font); height: 40px; padding: 0 20px;
     }
-    .btn-primary:hover { background: #FFE068; }
-    .btn-primary:disabled { opacity: .5; }
+    .btn-primary:hover:not(:disabled) { opacity: .88; }
+    .btn-primary:disabled { opacity: .4; }
     .btn-ghost {
-      border: 1.5px solid currentColor; border-radius: 10px; background: transparent;
-      font: 600 15px/1 var(--font-body); padding: 11px 14px;
+      border: 1.5px solid currentColor; border-radius: 999px; background: transparent; color: var(--ink);
+      font: 600 15px/1 var(--font); height: 40px; padding: 0 18px;
     }
-    .btn-link { border: 0; background: none; padding: 4px; text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
+    .btn-ghost:hover { background: var(--pane-active); }
+    .btn-link { border: 0; background: none; padding: 4px; text-decoration: underline; text-underline-offset: 3px; font-size: 14px; color: var(--muted); }
+    .btn-link:hover { color: var(--ink); }
     .bare { padding: 0; border: 0; background: none; border-radius: 6px; }
+    .num { font-variant-numeric: tabular-nums; }
 
-    /* Cabeçalho */
-    .topbar { background: var(--mart-deep); border-bottom: 1px solid var(--mart-line); }
-    .topbar-inner { max-width: 1000px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 10px; }
+    /* Barra: a placa da loja. */
+    .bar { display: flex; align-items: center; gap: 8px; padding: 0 24px; color: var(--on-stage); }
+    .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; min-width: 0; }
+    .brand-name { font: 800 26px/1 var(--font); letter-spacing: -.035em; white-space: nowrap; }
+    .brand-name span { color: var(--yellow); margin-left: 6px; font-size: .62em; letter-spacing: 0; font-weight: 700; }
     .logo {
-      width: 26px; height: 36px; flex: none; border-radius: 4px; transform: rotate(-8deg);
-      background: var(--mart); border: 4px solid var(--border-yellow); box-shadow: 3px 3px 0 rgba(0, 0, 0, .25);
+      width: 22px; height: 30px; flex: none; border-radius: 3px; transform: rotate(-8deg);
+      background: var(--mart); border: 4px solid var(--yellow);
     }
-    .brand { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; }
-    .brand h1 { margin: 0; font: 800 23px/1 var(--font-display); letter-spacing: .3px; white-space: nowrap; }
-    .status { font-size: 13px; color: #C9D6F2; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-    .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #8FA3C9; }
+    .status { display: inline-flex; align-items: center; gap: 8px; color: var(--on-stage-muted); font-size: 14px; white-space: nowrap; margin-right: 8px; }
+    .status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #8FA3C9; }
     .status[data-state="ok"]::before { background: #7BE495; }
     .status[data-state="down"]::before { background: #FF8C7F; }
-    .top-btn {
-      background: transparent; border: 1.5px solid rgba(247, 249, 252, .45); border-radius: 8px;
-      padding: 6px 12px; font-weight: 600; font-size: 14px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+    .bar-btn {
+      height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--on-stage);
+      font: 600 15px/1 var(--font); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
     }
     #reset { gap: 0; }
-    .top-btn:hover { border-color: var(--border-yellow); color: var(--border-yellow); }
+    .bar-btn:hover { background: rgba(255, 255, 255, .16); }
+    .bar-btn.outline { border: 1.5px solid rgba(255, 255, 255, .55); }
     .count {
-      min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--border-yellow); color: var(--ink);
-      font: 800 13px/20px var(--font-display); text-align: center;
+      min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--yellow); color: #182033;
+      font: 800 13px/22px var(--font); text-align: center; font-variant-numeric: tabular-nums;
     }
     .count[hidden] { display: none; }
 
-    /* Área da conversa */
-    main { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-color: var(--mart-line) transparent; }
-    .column { max-width: 780px; margin: 0 auto; padding: 24px 16px 12px; }
+    /* Balcão: conversa à esquerda, palco à direita. */
+    .counter { display: grid; grid-template-columns: minmax(0, 1fr) clamp(440px, 41vw, 600px); min-height: 0; }
+    .chat { background: var(--pane); border-top-right-radius: 28px; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+    main { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-color: var(--control) transparent; }
+    .column { max-width: 760px; min-height: 100%; margin: 0 auto; padding: 20px 28px 8px; display: flex; flex-direction: column; }
+    #log { flex: 1; display: flex; flex-direction: column; }
 
     /* Imagem de carta (real, com desenho de reserva) */
     .cimg {
       --t: #999; --tf: #fff;
       position: relative; display: block; aspect-ratio: 63 / 88; border-radius: 4.5% / 3.2%; overflow: hidden;
-      background: rgba(127, 140, 170, .18);
+      background: rgba(127, 140, 170, .22);
     }
     .cimg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-    .cimg .fallback { position: absolute; inset: 0; display: none; flex-direction: column; gap: 6%; padding: 7%; background: var(--border-yellow); }
+    .cimg .fallback { position: absolute; inset: 0; display: none; flex-direction: column; gap: 6%; padding: 7%; background: #F7D23E; }
     .cimg.noimg img { display: none; }
     .cimg.noimg .fallback { display: flex; }
-    .fallback .f-name { background: var(--stock); color: var(--ink); border-radius: 3px; padding: 4% 5%; font: 700 clamp(9px, 1.6vw, 15px)/1.1 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .fallback .f-art { flex: 1; border-radius: 3px; background: var(--t); color: var(--tf); display: grid; place-items: center; font: 800 clamp(24px, 5vw, 56px)/1 var(--font-display); }
-    .fallback .f-art span { opacity: .35; }
+    .fallback .f-name { background: #F7F9FC; color: #182033; border-radius: 3px; padding: 4% 5%; font: 700 clamp(11px, 1.4vw, 15px)/1.1 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fallback .f-art { flex: 1; border-radius: 3px; background: var(--t); color: var(--tf); display: grid; place-items: center; font: 800 clamp(24px, 5vw, 60px)/1 var(--font); }
+    .fallback .f-art span { opacity: .4; }
     .cimg.sold-out { filter: grayscale(1) brightness(.92); }
-    /* Brilho holográfico só ao passar o mouse, e só em cartas holo. */
-    .cimg.holo::after {
-      content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s;
-      background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, .45) 45%, rgba(190, 230, 255, .3) 52%, transparent 66%);
-    }
-    button:hover > .cimg.holo::after, button:focus-visible > .cimg.holo::after { opacity: 1; }
 
-    .rarity { letter-spacing: -1px; }
+    .rarity { display: inline-flex; gap: 1px; align-items: center; }
+    .rarity svg { fill: currentColor; }
     .rarity.gold { color: var(--gold); }
     .rarity.silver { color: var(--silver); }
-    .energy { display: inline-block; width: 14px; height: 14px; flex: none; border-radius: 50%; background: var(--t); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .55), 0 0 0 1px rgba(0, 0, 0, .25); vertical-align: -2px; }
-    .stock { font-size: 13px; color: var(--ink-soft); }
-    .stock.low { color: #B45309; font-weight: 600; }
-    .stock.out { color: var(--danger); font-weight: 600; }
-    @media (prefers-color-scheme: dark) { .stock.low { color: #F5B454; } .stock.out { color: #FF8C7F; } }
+    .energy { display: inline-block; width: 12px; height: 12px; flex: none; border-radius: 50%; background: var(--t); vertical-align: -1px; }
+    .stock { font-size: 13px; color: var(--muted); }
+    .stock.low { color: var(--stock-low); font-weight: 600; }
+    .stock.out { color: var(--negative); font-weight: 600; }
 
-    /* Tela inicial: a mão de cartas */
-    .hero { text-align: center; padding: 4px 0 12px; }
-    .hand { display: flex; justify-content: center; align-items: flex-start; padding: 26px 0 10px; min-height: 270px; }
-    .fan-card {
-      position: relative; width: 158px; margin: 0 -24px; padding: 0; border: 0; background: none; border-radius: 8px;
-      transform-origin: 50% 130%; transform: rotate(var(--r)) translateY(var(--y)); transition: transform .18s ease;
-      filter: drop-shadow(0 8px 14px rgba(5, 15, 45, .45));
-    }
-    .fan-card:hover, .fan-card:focus-visible { transform: rotate(var(--r)) translateY(calc(var(--y) - 20px)); z-index: 2; }
-    .fan-card .tag {
-      position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); white-space: nowrap;
-      background: var(--ink); color: var(--border-yellow); border-radius: 6px; padding: 3px 8px; font: 800 16px/1 var(--font-display);
-    }
-    .hand.dealing .fan-card { animation: deal .5s cubic-bezier(.2, .8, .3, 1) both; animation-delay: calc(var(--i) * 70ms); }
-    @keyframes deal {
-      from { opacity: 0; transform: rotate(0deg) translateY(90px); }
-      to { opacity: 1; transform: rotate(var(--r)) translateY(var(--y)); }
-    }
-    .hero h2 { margin: 26px 0 6px; font: 800 36px/1.1 var(--font-display); }
-    .hero p { margin: 0 auto; max-width: 46ch; color: #C9D6F2; }
-    .suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
-    .suggestions button { background: transparent; border: 1.5px solid rgba(247, 249, 252, .4); border-radius: 999px; padding: 7px 14px; font-size: 15px; }
-    .suggestions button:hover { border-color: var(--border-yellow); color: var(--border-yellow); }
-
-    /* Mensagens */
-    .msg { display: flex; gap: 10px; margin: 16px 0; align-items: flex-start; }
-    .msg.user { justify-content: flex-end; }
-    .msg > .logo { width: 22px; height: 30px; border-width: 3px; margin-top: 4px; box-shadow: 2px 2px 0 rgba(0, 0, 0, .25); }
-    .msg-body { min-width: 0; max-width: min(64ch, 86%); }
-    .msg.user .msg-body { max-width: min(56ch, 82%); }
-    .bubble {
-      padding: 11px 15px; border-radius: 14px; overflow-wrap: anywhere;
-      background: var(--bubble-bot); color: var(--bubble-bot-text); border-top-left-radius: 4px;
-    }
-    .msg.user .bubble { background: var(--border-yellow); color: var(--ink); border-radius: 14px; border-top-right-radius: 4px; }
-    .msg.error .bubble { background: var(--stock); color: var(--danger); border-left: 4px solid var(--danger); }
-    .bubble p { margin: 0; }
+    /* Conversa: o Ash escreve direto na folha, o cliente responde em azul. */
+    .msg { margin: 0 0 26px; }
+    .msg.lone { margin-top: auto; margin-bottom: auto; }
+    .strip-title { margin-top: 20px; font: 700 14px/1.2 var(--font); color: var(--muted); }
+    .msg.user { display: flex; justify-content: flex-end; }
+    .msg-body { min-width: 0; max-width: 100%; }
+    .msg.user .msg-body { max-width: 88%; }
+    .who { display: flex; align-items: center; gap: 8px; font: 700 14px/1 var(--font); margin-bottom: 8px; }
+    .who .logo { width: 12px; height: 17px; border-width: 2px; border-radius: 2px; }
+    .bubble { font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
+    .msg.user .bubble { background: var(--mart); color: #fff; padding: 10px 16px; border-radius: 18px 18px 4px 18px; }
+    .msg.error .bubble { background: var(--warn-bg); color: var(--warn-ink); padding: 10px 16px; border-radius: 12px; }
     .bubble p + p { margin-top: 4px; }
     .bubble .gap { height: 8px; }
-    .bubble .h { font: 700 18px/1.3 var(--font-display); }
+    .bubble .h { font: 700 18px/1.3 var(--font); }
     .bubble ul, .bubble ol { margin: 4px 0; padding-left: 22px; }
     .bubble li { margin: 2px 0; }
-    .bubble strong { font-weight: 600; }
-    .bubble code { font: inherit; background: rgba(31, 76, 158, .1); padding: 0 4px; border-radius: 4px; }
+    .bubble strong { font-weight: 700; }
+    .bubble code { font: inherit; background: var(--pane-raised); padding: 0 4px; border-radius: 4px; }
     .order-chip {
-      display: inline-block; padding: 0 8px; border-radius: 6px; border: 2px solid var(--mart);
-      background: transparent; color: inherit; font: 700 15px/1.5 var(--font-display); letter-spacing: .3px;
+      display: inline-block; padding: 0 8px; border-radius: 999px; border: 0;
+      background: var(--pane-raised); color: var(--ink); font: 500 14px/1.7 var(--font-mono); /* taste-skill-ignore: número de pedido é um ID */
     }
-    .order-chip:hover { background: var(--mart); color: var(--stock); }
-    @media (prefers-color-scheme: dark) { .order-chip { border-color: var(--border-yellow); } }
+    .order-chip:hover { background: var(--pane-active); }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .chips button {
+      background: transparent; border: 1.5px solid var(--accent); color: var(--accent); border-radius: 999px;
+      padding: 9px 16px; font: 600 14px/1.2 var(--font); text-align: left;
+    }
+    .chips button:hover { background: var(--accent); color: var(--accent-ink); }
 
-    /* Cartas citadas pelo vendedor, embaixo da resposta */
-    .strip { display: flex; gap: 12px; overflow-x: auto; padding: 12px 2px 6px; scrollbar-color: var(--mart-line) transparent; }
-    .mini { flex: none; width: 128px; display: flex; flex-direction: column; gap: 4px; }
-    .mini .m-name { font: 700 15px/1.15 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
-    .mini .m-row { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; }
-    .mini .m-price { font: 800 18px/1 var(--font-display); color: var(--border-yellow); }
-    .mini .stock { color: #C9D6F2; font-size: 12px; }
-    .mini .stock.low { color: #F5B454; }
-    .mini .stock.out { color: #FF9F94; }
+    /* Cartas citadas, embaixo da resposta (no celular é aqui que elas aparecem) */
+    .strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; padding: 12px 0 6px; }
+    .mini { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 12px; background: var(--pane-raised); }
+    .mini .m-name { font: 600 14px/1.2 var(--font); margin-top: 4px; min-height: 2.4em; overflow-wrap: anywhere; }
+    .mini .m-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 4px; }
+    .mini .m-price { font: 800 16px/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .add {
-      border: 1.5px solid var(--border-yellow); border-radius: 8px; background: transparent; color: var(--border-yellow);
-      font: 600 13px/1 var(--font-body); padding: 8px;
+      border: 1.5px solid var(--accent); border-radius: 999px; background: transparent; color: var(--accent);
+      font: 700 13px/1 var(--font); height: 32px; padding: 0 10px;
     }
-    .add:hover:not(:disabled) { background: var(--border-yellow); color: var(--ink); }
-    .add:disabled { border-color: transparent; color: #9FB2DA; }
+    .add:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); }
+    .add:disabled { border-color: transparent; color: var(--muted); }
+    .mini .add { margin-top: 4px; }
+    .mini .stock.out, .pocket .stock.out { display: none; } /* o botão desativado já diz "Esgotado" */
 
-    .thinking .bubble { color: var(--ink-soft); }
+    .thinking .bubble { color: var(--muted); }
     .dots { display: inline-flex; gap: 4px; margin-right: 8px; vertical-align: middle; }
     .dots span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: blink 1.2s infinite; }
     .dots span:nth-child(2) { animation-delay: .2s; }
@@ -204,146 +211,261 @@
     .thinking small { display: block; margin-top: 4px; font-size: 13px; }
 
     /* Campo de mensagem */
-    .composer { background: var(--mart-deep); border-top: 1px solid var(--mart-line); padding: 12px 16px 10px; }
-    form { max-width: 780px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
-    textarea {
-      flex: 1; resize: none; min-height: 46px; max-height: 140px; overflow-y: hidden; padding: 11px 14px;
-      font: inherit; color: var(--ink); background: var(--stock); border: 2px solid transparent; border-radius: 10px; outline: none;
+    .composer { padding: 8px 20px 16px; }
+    form {
+      display: flex; gap: 8px; align-items: flex-end; padding: 6px 6px 6px 18px;
+      background: var(--pane-raised); border: 2px solid transparent; border-radius: 26px;
     }
-    textarea::placeholder { color: #7883A0; }
-    textarea:focus { border-color: var(--border-yellow); }
-    #send { height: 46px; }
-    .hint { max-width: 780px; margin: 6px auto 0; font-size: 13px; color: #9FB2DA; }
+    form:focus-within { border-color: var(--accent); }
+    textarea {
+      flex: 1; resize: none; min-height: 40px; max-height: 140px; overflow-y: hidden; padding: 9px 0;
+      font: 16px/1.4 var(--font); color: var(--ink); background: transparent; border: 0; outline: none;
+    }
+    textarea:focus-visible { outline: none; }
+    textarea::placeholder { color: var(--muted); }
+    #send { height: 40px; }
+    .hint { margin: 6px 18px 0; font-size: 12px; color: var(--muted); }
 
-    /* Painéis laterais: catálogo e lista */
-    .scrim { position: fixed; inset: 0; background: rgba(5, 14, 35, .55); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 5; }
-    .scrim.open { opacity: 1; pointer-events: auto; }
+    /* Palco: a carta em foco e a mão de cartas da lista. */
+    .stage { color: var(--on-stage); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+    .stage-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 20px 32px 16px; display: flex; flex-direction: column; scrollbar-color: var(--mart-line) transparent; }
+    .stage-body > * { flex: none; }
+    .stage h2 { font: 800 clamp(28px, 2.8vw, 42px)/1.02 var(--font); letter-spacing: -.035em; }
+    .stage .d-name { font-size: clamp(26px, 2.4vw, 36px); }
+    .stage .lead { margin-top: 10px; color: var(--on-stage-muted); font-size: 16px; }
+    .stage :focus-visible { outline-color: var(--yellow); }
+    .stage .stock { color: var(--on-stage-muted); }
+    .stage .stock.low { color: #FFD27A; }
+    .stage .stock.out { color: #FFB3AA; }
+    .stage .rarity.gold { color: var(--yellow); }
+    .stage .rarity.silver { color: #DDE6F7; }
+    .stage .btn-primary { background: var(--yellow); color: #182033; }
+    .stage .btn-primary:hover:not(:disabled) { background: var(--yellow-hover); opacity: 1; }
+    .stage .btn-ghost { color: var(--on-stage); }
+    .stage .btn-ghost:hover { background: rgba(255, 255, 255, .16); }
+    .stage .btn-link { color: var(--on-stage-muted); }
+    .stage .btn-link:hover { color: var(--on-stage); }
+    .stage .add { border-color: var(--yellow); color: var(--yellow); }
+    .stage .add:hover:not(:disabled) { background: var(--yellow); color: #182033; }
+    .stage .add:disabled { color: var(--on-stage-muted); }
+
+    /* A mão: as cartas mais valiosas em estoque */
+    .fan { --w: clamp(78px, 7.3vw, 108px); flex: 1 0 auto; display: flex; justify-content: center; align-items: center; padding: 28px 0 36px; }
+    .fan-card {
+      position: relative; width: var(--w); margin: 0 calc(var(--w) * -.12); padding: 0; border: 0; background: none; border-radius: 8px;
+      transform-origin: 50% 130%; transform: rotate(var(--r)) translateY(var(--y)); transition: transform .18s ease;
+    }
+    .fan-card .cimg { outline: 1px solid rgba(0, 0, 0, .18); }
+    .fan-card:hover, .fan-card:focus-visible { transform: rotate(var(--r)) translateY(calc(var(--y) - 18px)); z-index: 2; }
+    .fan-card .tag {
+      position: absolute; left: 50%; bottom: -14px; transform: translateX(-50%); white-space: nowrap;
+      background: var(--yellow); color: #182033; border-radius: 999px; padding: 5px 12px; font: 800 15px/1 var(--font); font-variant-numeric: tabular-nums;
+    }
+    .fan.dealing .fan-card { animation: deal .5s cubic-bezier(.2, .8, .3, 1) both; animation-delay: calc(var(--i) * 70ms); }
+    @keyframes deal {
+      from { opacity: 0; transform: rotate(0deg) translateY(80px); }
+      to { opacity: 1; transform: rotate(var(--r)) translateY(var(--y)); }
+    }
+
+    /* A carta em foco */
+    .back { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 20px -8px; padding: 6px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--on-stage-muted); font: 600 14px/1 var(--font); }
+    .back:hover { background: rgba(255, 255, 255, .14); color: var(--on-stage); }
+    .back svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .focus-main { display: grid; grid-template-columns: clamp(150px, 15vw, 210px) minmax(0, 1fr); gap: 24px; align-items: start; }
+    .focus-main > .cimg { width: 100%; }
+    .d-name { padding-right: 32px; }
+    .d-set { margin-top: 8px; color: var(--on-stage-muted); font-size: 15px; }
+    .d-info dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 16px 0 0; font-size: 15px; }
+    .d-info dt { color: var(--on-stage-muted); }
+    .d-info dd { margin: 0; }
+    .d-price { margin: 16px 0 4px; font: 800 clamp(36px, 3.4vw, 52px)/1 var(--font); letter-spacing: -.035em; color: var(--yellow); font-variant-numeric: tabular-nums; }
+    .d-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
+    .d-note { margin-top: 10px; font-size: 14px; color: var(--on-stage-muted); }
+    .f-others { display: flex; gap: 10px; margin-top: 32px; padding: 2px 2px 8px; overflow-x: auto; }
+    .f-thumb { flex: none; width: 64px; padding: 3px; border: 0; border-radius: 8px; background: transparent; }
+    .f-thumb:hover { background: rgba(255, 255, 255, .22); }
+    .f-thumb[aria-current="true"] { background: var(--yellow); }
+
+    .stepper { display: inline-flex; align-items: center; border: 1.5px solid currentColor; border-radius: 999px; overflow: hidden; }
+    .stepper button { width: 36px; height: 36px; border: 0; background: transparent; font-size: 18px; line-height: 1; }
+    .stepper button:hover:not(:disabled) { background: rgba(127, 140, 170, .25); }
+    .stepper button:disabled { opacity: .35; }
+    .stepper output { min-width: 28px; text-align: center; font: 700 16px/1 var(--font); font-variant-numeric: tabular-nums; }
+
+    /* A mão de cartas da lista, no pé do palco */
+    .tray { background: var(--mart-deep); padding: 14px 24px 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 20px; align-items: center; }
+    .tray-label { display: flex; align-items: baseline; gap: 10px; }
+    .tray-label strong { font: 700 17px/1.2 var(--font); }
+    .tray-label span { font-size: 14px; color: var(--on-stage-muted); }
+    .tray-cards { min-width: 0; display: flex; align-items: center; padding: 4px 8px 6px; overflow: hidden; }
+    .t-card { position: relative; flex: none; width: 52px; margin-left: -14px; border-radius: 4px; }
+    .t-card:first-child { margin-left: 0; }
+    .t-card:hover { z-index: 2; transform: translateY(-4px); }
+    .t-card .cimg { outline: 1px solid rgba(0, 0, 0, .25); }
+    .t-card .q { position: absolute; right: 3px; bottom: 3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--yellow); color: #182033; font: 800 12px/20px var(--font); text-align: center; }
+    .t-more { flex: none; margin-left: 14px; color: var(--on-stage-muted); font-size: 14px; }
+    .tray-total { display: flex; align-items: baseline; justify-content: flex-end; gap: 10px; }
+    .tray-total span { font-size: 13px; color: var(--on-stage-muted); }
+    .tray-total strong { font: 800 26px/1.1 var(--font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .tray-actions { display: flex; gap: 8px; }
+    .tray .btn-ghost, .tray .btn-primary { height: 38px; padding: 0 16px; }
+
+    /* Abas do palco: balcão, catálogo e lista no mesmo lugar */
+    .stage-tabs { display: flex; gap: 6px; padding: 16px 32px 0; }
+    .stage-tabs button {
+      height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--on-stage);
+      font: 600 15px/1 var(--font); display: inline-flex; align-items: center; gap: 8px; position: relative;
+    }
+    .stage-tabs button:hover { background: rgba(255, 255, 255, .16); }
+    .stage-tabs button[aria-selected="true"] { background: var(--yellow); color: #182033; }
+    .stage[data-new] #tab-counter::after { content: ""; position: absolute; top: 4px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--yellow); }
+    .stage-tabs .count { background: var(--yellow); }
+    .stage-tabs [aria-selected="true"] .count { background: #182033; color: var(--yellow); }
+    .panes { display: contents; }
+    .stage .drawer.drawer {
+      position: static; transform: none; visibility: visible; width: auto; flex: 1; min-height: 0; margin: 14px 24px 20px;
+      border-radius: 20px; box-shadow: none; transition: none; overflow: hidden; display: none;
+    }
+    .stage[data-tab="catalog"] #catalog, .stage[data-tab="list"] #list { display: flex; }
+    .stage:not([data-tab="counter"]) .stage-body { display: none; }
+    .stage[data-tab="list"] .tray { display: none; }
+    .stage .drawer-head { display: none; }
+    .stage .tools { padding-top: 20px; }
+    .stage .list { padding-top: 8px; }
+    .stage .pages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    /* Dentro dos painéis claros, volta às cores da folha. */
+    .stage .drawer :focus-visible { outline-color: var(--accent); }
+    .stage .drawer .add { border-color: var(--accent); color: var(--accent); }
+    .stage .drawer .add:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); }
+    .stage .drawer .add:disabled { border-color: transparent; color: var(--muted); }
+    .stage .drawer .btn-link { color: var(--muted); }
+    .stage .drawer .btn-link:hover { color: var(--ink); }
+    .stage .drawer .btn-ghost { color: var(--ink); }
+    .stage .drawer .btn-ghost:hover { background: var(--pane-active); }
+    .stage .drawer .stock { color: var(--muted); }
+    .stage .drawer .stock.low { color: var(--stock-low); }
+    .stage .drawer .stock.out { color: var(--negative); }
+    .stage .drawer .rarity.gold { color: var(--gold); }
+    .stage .drawer .rarity.silver { color: var(--silver); }
+
+    /* Painéis laterais: catálogo e lista de compras */
+    .scrim { position: fixed; inset: 0; background: var(--scrim); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s, visibility 0s linear .2s; z-index: 5; }
+    .scrim.open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .2s; }
     .drawer {
-      position: fixed; top: 0; right: 0; bottom: 0; width: min(600px, 100%); z-index: 6;
-      background: var(--panel); color: var(--panel-text); display: flex; flex-direction: column;
+      position: fixed; top: 0; right: 0; bottom: 0; width: min(620px, 100%); z-index: 6;
+      background: var(--pane); color: var(--ink); display: flex; flex-direction: column; min-height: 0;
       transform: translateX(100%); visibility: hidden; transition: transform .25s ease, visibility 0s linear .25s;
     }
-    .drawer.narrow { width: min(440px, 100%); }
-    .drawer.open { transform: none; visibility: visible; transition: transform .25s ease; box-shadow: -10px 0 30px rgba(0, 0, 0, .3); }
-    .drawer-head { padding: 14px 16px 10px; display: flex; align-items: center; gap: 8px; }
-    .drawer-head h2 { margin: 0; flex: 1; font: 800 26px/1 var(--font-display); }
-    .close { background: none; border: 0; font-size: 26px; line-height: 1; padding: 4px 10px; border-radius: 8px; color: inherit; }
-    .close:hover { background: rgba(127, 140, 170, .2); }
-    .tools { padding: 0 16px 12px; display: grid; gap: 10px; }
+    .drawer.narrow { width: min(420px, 100%); }
+    .drawer.open { transform: none; visibility: visible; transition: transform .25s ease; box-shadow: -10px 0 32px rgba(0, 0, 0, .25); } /* taste-skill-ignore: gaveta flutua sobre a tela */
+    .drawer-head { padding: 20px 24px 12px; display: flex; align-items: center; gap: 8px; }
+    .drawer-head h2 { flex: 1; font: 800 28px/1 var(--font); letter-spacing: -.03em; }
+    .close { background: none; border: 0; font-size: 24px; line-height: 1; width: 36px; height: 36px; border-radius: 50%; color: var(--muted); }
+    .close:hover { background: var(--pane-active); color: var(--ink); }
+    .tools { padding: 0 24px 12px; display: grid; gap: 12px; }
     .tools input {
-      width: 100%; padding: 9px 12px; font: inherit; border-radius: 8px; border: 2px solid transparent;
-      background: var(--stock); color: var(--ink); outline: none;
+      width: 100%; height: 42px; padding: 0 16px; font: inherit; border-radius: 999px; border: 2px solid transparent;
+      background: var(--pane-raised); color: var(--ink); outline: none;
     }
-    .tools input:focus { border-color: var(--mart); }
+    .tools input::placeholder { color: var(--muted); }
+    .tools input:focus { border-color: var(--accent); }
     .types { display: flex; flex-wrap: wrap; gap: 6px; }
     .types button {
-      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; border-radius: 999px;
-      border: 1.5px solid transparent; background: var(--pocket); font-size: 13px;
+      display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 10px; border-radius: 999px;
+      border: 1.5px solid transparent; background: var(--pane-raised); font-size: 14px;
     }
-    .types button[aria-pressed="true"] { border-color: var(--t); background: var(--stock); color: var(--ink); font-weight: 600; }
-    .types .energy { width: 12px; height: 12px; }
+    .types button:hover { background: var(--pane-active); }
+    .types button[aria-pressed="true"] { border-color: var(--ink); background: var(--pane); font-weight: 700; }
 
     /* Fichário: bolsos de 3 por linha, como numa página de 9. */
     .pages {
-      overflow-y: auto; overflow-x: hidden; padding: 4px 16px 24px; display: grid; gap: 16px 10px; align-content: start;
-      grid-template-columns: repeat(3, minmax(0, 1fr)); scrollbar-color: var(--pocket) transparent;
+      flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 24px 28px; display: grid; gap: 22px 12px; align-content: start;
+      grid-template-columns: repeat(3, minmax(0, 1fr)); scrollbar-color: var(--control) transparent;
     }
     .pocket { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-    .pocket .sleeve { padding: 6px; border-radius: 10px; background: var(--pocket); border: 0; margin-bottom: 4px; }
-    .pocket .sleeve:hover { background: color-mix(in srgb, var(--pocket), var(--mart) 18%); }
-    .pocket .p-name { font: 700 16px/1.15 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .pocket .p-meta { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--ink-soft); }
+    .pocket .sleeve { padding: 6px; border-radius: 12px; background: var(--pane-raised); border: 0; margin-bottom: 4px; }
+    .pocket .sleeve:hover { background: var(--pane-active); }
+    .pocket .p-name { font: 700 15px/1.2 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pocket .p-meta { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--muted); }
     .pocket .p-meta .set { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .pocket .p-price { font: 800 20px/1.1 var(--font-display); }
+    .pocket .p-price { font: 800 20px/1.1 var(--font); font-variant-numeric: tabular-nums; }
     .pocket .add { margin-top: 4px; }
-    .pocket .add, .detail .add { border-color: var(--mart); color: var(--mart); }
-    .pocket .add:hover:not(:disabled) { background: var(--mart); color: var(--stock); }
-    .pocket .add:disabled, .detail .add:disabled { color: var(--ink-soft); }
-    @media (prefers-color-scheme: dark) {
-      .pocket .add { border-color: var(--border-yellow); color: var(--border-yellow); }
-      .pocket .add:hover:not(:disabled) { background: var(--border-yellow); color: var(--ink); }
-    }
-    .empty { grid-column: 1 / -1; color: var(--ink-soft); padding: 16px 0; }
+    .empty { grid-column: 1 / -1; color: var(--muted); padding: 14px; border: 1px dashed var(--control); border-radius: 12px; }
 
     /* Lista de compras */
-    .list { flex: 1; overflow-y: auto; padding: 0 16px; }
-    .list-item { display: grid; grid-template-columns: 52px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--pocket); }
-    .list-item .li-name { font: 700 17px/1.15 var(--font-display); }
-    .list-item .li-sub { font-size: 13px; color: var(--ink-soft); }
-    .stepper { display: inline-flex; align-items: center; border: 1.5px solid var(--ink-soft); border-radius: 8px; overflow: hidden; }
-    .stepper button { width: 32px; height: 32px; border: 0; background: transparent; font-size: 18px; line-height: 1; }
-    .stepper button:hover:not(:disabled) { background: var(--pocket); }
-    .stepper button:disabled { opacity: .35; }
-    .stepper output { min-width: 26px; text-align: center; font: 700 17px/1 var(--font-display); }
-    .li-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-    .li-right .btn-link { font-size: 13px; color: var(--ink-soft); }
-    .list-foot { padding: 14px 16px 18px; border-top: 1px solid var(--pocket); display: grid; gap: 10px; }
-    .list-total { display: flex; justify-content: space-between; align-items: baseline; }
-    .list-total strong { font: 800 28px/1 var(--font-display); }
-    .list-foot p { margin: 0; font-size: 13px; color: var(--ink-soft); }
-    .list-foot .btn-link { justify-self: end; color: var(--ink-soft); }
-    .list-empty { padding: 24px 0; color: var(--ink-soft); }
-    .list-empty p { margin: 0 0 12px; }
-    .list-empty .btn-ghost { color: var(--panel-text); }
+    .list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 24px; }
+    .list-item { display: grid; grid-template-columns: 48px 1fr auto; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .list-item .li-name { font: 700 16px/1.2 var(--font); }
+    .list-item .li-sub { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .drawer .stepper button { width: 32px; height: 32px; }
+    .li-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+    .li-right .btn-link { font-size: 13px; }
+    .list-foot { padding: 16px 24px 22px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+    .list-foot[hidden] { display: none; }
+    .list-total { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); }
+    .list-total strong { font: 800 32px/1 var(--font); letter-spacing: -.03em; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .list-foot p { font-size: 13px; color: var(--muted); }
+    .list-foot .btn-link { justify-self: end; }
+    .list-empty { padding: 20px 0; color: var(--muted); }
+    .list-empty p { margin-bottom: 12px; }
 
-    /* Diálogos: detalhe da carta e recibo */
+    /* Diálogos: detalhe da carta (celular) e recibo */
     dialog {
-      border: 0; padding: 0; border-radius: 14px; background: var(--stock); color: var(--ink);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, .45); max-height: calc(100% - 32px);
+      border: 0; padding: 0; border-radius: 20px; background: var(--pane); color: var(--ink);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, .4); max-height: calc(100% - 32px); /* taste-skill-ignore: diálogo */
     }
-    dialog::backdrop { background: rgba(5, 14, 35, .6); }
-    .detail { width: min(760px, calc(100% - 32px)); --ink-soft: #4A5570; }
-    .detail-grid { display: grid; grid-template-columns: minmax(0, 300px) 1fr; gap: 24px; padding: 22px; }
-    .detail-grid > .cimg { box-shadow: 0 10px 24px rgba(5, 15, 45, .3); align-self: start; }
-    .detail h3 { margin: 0 0 4px; font: 800 32px/1.05 var(--font-display); padding-right: 32px; }
-    .detail .d-set { margin: 0 0 14px; color: var(--ink-soft); }
-    .detail dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0 0 16px; }
-    .detail dt { color: var(--ink-soft); }
-    .detail dd { margin: 0; }
-    .detail .stock.low { color: #B45309; }
-    .detail .stock.out { color: var(--danger); }
-    .detail .d-price { font: 800 40px/1 var(--font-display); margin: 6px 0 6px; }
-    .detail .d-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
-    .detail .stepper button:hover:not(:disabled) { background: #E3E8F2; }
-    .detail .btn-ghost { color: var(--mart); }
-    .detail > .close { position: absolute; top: 10px; right: 10px; z-index: 1; }
-    .receipt { width: min(420px, calc(100% - 32px)); }
-    .receipt-head { background: var(--mart); color: var(--stock); padding: 14px 16px; display: flex; align-items: center; }
-    .receipt-head h3 { margin: 0; flex: 1; font: 800 22px/1 var(--font-display); }
-    .receipt-head .close:hover { background: rgba(255, 255, 255, .15); }
-    .receipt-body { padding: 14px 18px 18px; }
-    .receipt-body .who { margin: 0 0 12px; color: #4A5570; }
-    .receipt-body .state { display: inline-block; margin-bottom: 10px; padding: 2px 10px; border-radius: 6px; background: #FFF1C2; color: #7A5300; font-weight: 600; font-size: 14px; }
-    .receipt-body table { width: 100%; border-collapse: collapse; }
-    .receipt-body td { padding: 5px 0; vertical-align: top; }
+    dialog::backdrop { background: var(--scrim); }
+    .detail { width: min(720px, calc(100% - 32px)); --on-stage-muted: var(--muted); }
+    .detail .focus-main { grid-template-columns: minmax(0, 260px) 1fr; padding: 24px; }
+    .detail .d-price { color: var(--ink); font-size: 44px; }
+    .detail .d-name { font: 800 30px/1.05 var(--font); letter-spacing: -.03em; }
+    .detail .btn-primary { background: var(--accent); color: var(--accent-ink); }
+    .detail > .close { position: absolute; top: 12px; right: 12px; z-index: 1; }
+    .receipt { width: min(440px, calc(100% - 32px)); }
+    .receipt-head { padding: 20px 24px 4px; display: flex; align-items: center; }
+    .receipt-head h3 { flex: 1; font: 500 17px/1.2 var(--font-mono); } /* taste-skill-ignore: ID do pedido */
+    .receipt-body { padding: 8px 24px 24px; }
+    .receipt-body .who { margin: 0 0 12px; color: var(--muted); font: 400 15px/1.5 var(--font); }
+    .receipt-body .state { display: inline-block; margin-bottom: 12px; padding: 3px 12px; border-radius: 999px; background: var(--warn-bg); color: var(--warn-ink); font-weight: 700; font-size: 13px; }
+    .receipt-body table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .receipt-body td { padding: 6px 0; vertical-align: top; }
     .receipt-body td:last-child { text-align: right; white-space: nowrap; padding-left: 12px; }
-    .receipt-body .sum td { border-top: 1px dashed #B9C3D8; color: #4A5570; }
-    .receipt-body .total td { font: 800 24px/1.2 var(--font-display); color: var(--ink); padding-top: 8px; }
+    .receipt-body .sum td { color: var(--muted); }
+    .receipt-body .sum:first-of-type td { border-top: 1px solid var(--line); }
+    .receipt-body .total td { font: 800 26px/1.2 var(--font); letter-spacing: -.02em; color: var(--ink); padding-top: 10px; border-top: 1px solid var(--line); }
 
     /* Aviso rápido após uma ação */
     .toast {
-      position: fixed; left: 50%; bottom: 96px; transform: translate(-50%, 20px); opacity: 0; z-index: 10;
-      background: var(--ink); color: var(--stock); padding: 10px 16px; border-radius: 10px; font-size: 15px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, .35); transition: opacity .2s, transform .2s; pointer-events: none; max-width: calc(100% - 32px);
+      position: fixed; left: 50%; bottom: 104px; transform: translate(-50%, 16px); opacity: 0; z-index: 10;
+      background: var(--yellow); color: #182033; padding: 11px 18px; border-radius: 999px; font: 700 15px/1.2 var(--font);
+      transition: opacity .2s, transform .2s; pointer-events: none; max-width: calc(100% - 32px);
     }
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+    /* Sem espaço para o palco, o balcão vira só a conversa (com as cartas dentro dela). */
+    @media (min-width: 1000px) { #open-catalog, #open-list { display: none; } }
+    @media (max-width: 999px) {
+      .counter { grid-template-columns: minmax(0, 1fr); }
+      .stage { display: none; }
+      .chat { border-radius: 24px 24px 0 0; }
+      .bar { padding: 0 12px 0 20px; }
+    }
     @media (max-width: 640px) {
-      .brand .status { display: none; }
-      .brand h1 { font-size: 20px; }
-      .topbar-inner { gap: 6px; }
-      .top-btn { padding: 5px 8px; font-size: 13px; }
-      .top-btn .long { display: none; }
-      .hand { min-height: 210px; }
-      .fan-card { width: 112px; margin: 0 -30px; }
-      .fan-card .tag { font-size: 13px; }
-      .hero h2 { font-size: 30px; }
-      .msg > .logo { display: none; }
-      .msg-body, .msg.user .msg-body { max-width: 92%; }
-      .pages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .detail-grid { grid-template-columns: 1fr; padding: 18px; }
-      .detail-grid > .cimg { width: min(220px, 64%); margin: 0 auto; }
-      .detail h3 { font-size: 28px; }
+      :root { --bar-h: 56px; }
+      .brand { gap: 8px; }
+      .brand-name { font-size: 22px; }
+      .brand-name span, .status { display: none; }
+      .bar { gap: 0; padding-left: 16px; }
+      .bar-btn { padding: 0 10px; font-size: 14px; }
+      #reset .long { display: none; }
+      .column { padding: 12px 18px 8px; }
+      .composer { padding: 8px 12px 12px; }
+      .hint { display: none; }
+      .pages { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px 18px 24px; }
+      .tools, .list, .drawer-head { padding-left: 18px; padding-right: 18px; }
+      .detail .focus-main { grid-template-columns: 1fr; padding: 20px; }
+      .detail .focus-main > .cimg { width: min(210px, 60%); margin: 0 auto; }
+      .toast { bottom: 88px; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -351,37 +473,43 @@
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
+  <header class="bar">
+    <div class="brand">
       <div class="logo" aria-hidden="true"></div>
-      <div class="brand">
-        <h1>Pokémart TCG</h1>
-        <span class="status" id="status" data-state="">Conectando</span>
-      </div>
-      <button class="top-btn" id="open-catalog" type="button">Catálogo</button>
-      <button class="top-btn" id="open-list" type="button">Lista <span class="count" id="list-count" hidden>0</span></button>
-      <button class="top-btn" id="reset" type="button">Nova<span class="long">&nbsp;conversa</span></button>
+      <h1 class="brand-name">Pokémart<span>TCG</span></h1>
     </div>
+    <span class="status" id="status" data-state="">Conectando</span>
+    <button class="bar-btn" id="open-catalog" type="button">Catálogo</button>
+    <button class="bar-btn" id="open-list" type="button">Lista <span class="count" id="list-count" hidden>0</span></button>
+    <button class="bar-btn outline" id="reset" type="button">Nova<span class="long">&nbsp;conversa</span></button>
   </header>
 
-  <main id="scroller">
-    <div class="column">
-      <section class="hero" id="hero" hidden>
-        <div class="hand" id="hand" aria-label="Destaques do estoque"></div>
-        <h2>O que você está procurando?</h2>
-        <p>Sou o Ash, vendedor da loja. Pergunte sobre preço, estoque ou raridade, ou monte sua lista e peça um orçamento.</p>
-        <div class="suggestions" id="suggestions"></div>
-      </section>
-      <div id="log" aria-live="polite"></div>
-    </div>
-  </main>
+  <div class="counter">
+    <section class="chat" aria-label="Conversa com o Ash">
+      <main id="scroller">
+        <div class="column">
+          <div id="log" aria-live="polite"></div>
+        </div>
+      </main>
+      <div class="composer">
+        <form id="form">
+          <textarea id="input" rows="1" maxlength="2000" placeholder="Escreva para o Ash" aria-label="Mensagem para o vendedor" required></textarea>
+          <button id="send" class="btn-primary" type="submit">Enviar</button>
+        </form>
+        <p class="hint">Enter envia, Shift+Enter quebra a linha.</p>
+      </div>
+    </section>
 
-  <div class="composer">
-    <form id="form">
-      <textarea id="input" rows="1" maxlength="2000" placeholder="Escreva para o Ash" aria-label="Mensagem para o vendedor" required></textarea>
-      <button id="send" class="btn-primary" type="submit">Enviar</button>
-    </form>
-    <p class="hint">Enter envia, Shift+Enter quebra a linha.</p>
+    <section class="stage" aria-label="Balcão" data-tab="counter">
+      <div class="stage-tabs" role="tablist" aria-label="Seções do balcão">
+        <button type="button" role="tab" id="tab-counter" data-tab="counter" aria-selected="true">Balcão</button>
+        <button type="button" role="tab" data-tab="catalog" aria-selected="false">Catálogo</button>
+        <button type="button" role="tab" data-tab="list" aria-selected="false">Lista <span class="count" id="tab-count" hidden>0</span></button>
+      </div>
+      <div class="stage-body" id="stage-body"></div>
+      <div class="panes" id="panes"></div>
+      <div class="tray" id="tray"></div>
+    </section>
   </div>
 
   <div class="scrim" id="scrim"></div>
@@ -414,7 +542,7 @@
 
   <dialog class="detail" id="detail">
     <button class="close" data-close-dialog type="button" aria-label="Fechar">×</button>
-    <div class="detail-grid" id="detail-body"></div>
+    <div class="focus-main" id="detail-body"></div>
   </dialog>
 
   <dialog class="receipt" id="receipt">
@@ -429,6 +557,7 @@
     const log = $("log"), scroller = $("scroller"), form = $("form"), input = $("input"), send = $("send");
     const MAX_PER_CARD = 10; // mesmo limite do backend (services.MAX_QUANTITY_PER_CARD)
     const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+    const BRL_SHORT = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 0 }); // etiquetas da mão
 
     // Cor de cada tipo (usada no desenho de reserva e nos filtros).
     const TYPES = {
@@ -492,20 +621,29 @@
     const cardsById = new Map();
     const remember = (cards) => cards.forEach((c) => cardsById.set(c.card_id, c));
 
+    // Raridade como nas cartas impressas: círculo, losango ou estrelas (n = quantidade).
     function rarityOf(rarity) {
       const r = rarity.toLowerCase();
-      if (r.includes("special illustration")) return { s: "★★", tone: "gold" };
-      if (r.includes("illustration")) return { s: "★", tone: "gold" };
-      if (r.includes("hyper")) return { s: "★★★", tone: "gold" };
-      if (r.includes("secret")) return { s: "★", tone: "gold" };
-      if (r.includes("ultra")) return { s: "★★", tone: "silver" };
-      if (r.includes("double")) return { s: "★★", tone: "" };
-      if (r.includes("uncommon")) return { s: "◆", tone: "" };
-      if (r.includes("rare")) return { s: "★", tone: "" };
-      return { s: "●", tone: "" };
+      if (r.includes("special illustration")) return { shape: "star", n: 2, tone: "gold" };
+      if (r.includes("illustration")) return { shape: "star", n: 1, tone: "gold" };
+      if (r.includes("hyper")) return { shape: "star", n: 3, tone: "gold" };
+      if (r.includes("secret")) return { shape: "star", n: 1, tone: "gold" };
+      if (r.includes("ultra")) return { shape: "star", n: 2, tone: "silver" };
+      if (r.includes("double")) return { shape: "star", n: 2, tone: "" };
+      if (r.includes("uncommon")) return { shape: "diamond", n: 1, tone: "" };
+      if (r.includes("rare")) return { shape: "star", n: 1, tone: "" };
+      return { shape: "circle", n: 1, tone: "" };
     }
-    const isHolo = (rarity) => /holo|double|ultra|secret|illustration|hyper/i.test(rarity);
-    const rarityHtml = (c) => { const r = rarityOf(c.rarity); return `<span class="rarity ${r.tone}" title="${escapeHtml(c.rarity)}">${r.s}</span>`; };
+    const RARITY_SHAPES = {
+      circle: '<circle cx="5" cy="5" r="3.5"/>',
+      diamond: '<path d="M5 .8 9.2 5 5 9.2.8 5z"/>',
+      star: '<path d="m5 .5 1.3 3.1 3.2.3-2.4 2.1.7 3.2L5 7.6 2.2 9.2l.7-3.2L.5 3.9l3.2-.3z"/>',
+    };
+    const rarityHtml = (c) => {
+      const r = rarityOf(c.rarity);
+      const mark = `<svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">${RARITY_SHAPES[r.shape]}</svg>`;
+      return `<span class="rarity ${r.tone}" title="${escapeHtml(c.rarity)}" role="img" aria-label="${escapeHtml(c.rarity)}">${mark.repeat(r.n)}</span>`;
+    };
 
     function stockHtml(stock) {
       if (stock === 0) return '<span class="stock out">Esgotado</span>';
@@ -518,7 +656,7 @@
       const [bg, fg] = TYPES[c.type] || ["#999", "#fff"];
       const initial = c.name.replace(/[^A-Za-zÀ-ÿ]/g, "").charAt(0).toUpperCase();
       const src = large ? c.image_url_large : c.image_url;
-      const classes = ["cimg", isHolo(c.rarity) && "holo", c.stock === 0 && "sold-out", !src && "noimg"].filter(Boolean).join(" ");
+      const classes = ["cimg", c.stock === 0 && "sold-out", !src && "noimg"].filter(Boolean).join(" ");
       return `
         <span class="${classes}" style="--t:${bg};--tf:${fg}">
           ${src ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(c.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.classList.add('noimg')">` : ""}
@@ -560,27 +698,122 @@
       return catalog;
     }
 
-    // --- Tela inicial ---
-    async function showHero() {
-      $("hero").hidden = false;
-      $("suggestions").innerHTML = SUGGESTIONS.map((t) => `<button type="button">${escapeHtml(t)}</button>`).join("");
-      const hand = $("hand");
-      try {
-        const top = (await loadCatalog()).filter((c) => c.stock > 0).sort((a, b) => b.price_brl - a.price_brl).slice(0, 5);
-        const angles = [-14, -7, 0, 7, 14], lifts = [20, 6, 0, 6, 20];
-        hand.innerHTML = top.map((c, i) => `
-          <button type="button" class="fan-card" data-action="detail" data-id="${c.card_id}" style="--r:${angles[i]}deg;--y:${lifts[i]}px;--i:${i}" aria-label="Ver detalhes de ${escapeHtml(c.name)}">
-            ${cardImage(c)}<span class="tag">${BRL.format(c.price_brl)}</span>
-          </button>`).join("");
-        // A animação de "distribuir" roda uma vez; depois sai para o hover funcionar.
-        hand.classList.add("dealing");
-        setTimeout(() => hand.classList.remove("dealing"), 1000);
-      } catch {
-        hand.innerHTML = "";
-        hand.style.minHeight = "0";
-      }
+    // --- Saudação do Ash e palco ---
+    const WHO = '<div class="who"><span class="logo" aria-hidden="true"></span>Ash</div>';
+
+    function addGreeting() {
+      const row = document.createElement("div");
+      row.className = "msg assistant greeting lone";
+      row.innerHTML = `<div class="msg-body">${WHO}<div class="bubble"><p>Oi! Sou o Ash, vendedor da Pokémart. Pergunte sobre preço, estoque ou raridade, ou monte sua lista e peça um orçamento.</p></div>
+        <div class="chips">${SUGGESTIONS.map((t) => `<button type="button">${escapeHtml(t)}</button>`).join("")}</div></div>`;
+      log.appendChild(row);
     }
-    $("suggestions").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) sendMessage(b.textContent); });
+    log.addEventListener("click", (e) => { const b = e.target.closest(".chips button"); if (b) sendMessage(b.textContent); });
+
+    // O palco (só em telas largas) mostra a mão de cartas ou a carta em foco; no celular
+    // as mesmas ações abrem o diálogo de detalhe.
+    const stage = { fan: [], cards: [], focusId: null, deal: true, failed: false };
+    const stageOn = matchMedia("(min-width: 1000px)");
+    let detailCard = null, detailQty = 1, detailOnStage = false;
+
+    const BACK_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>';
+
+    function renderStage() {
+      const body = $("stage-body");
+      const c = stage.focusId != null ? cardsById.get(stage.focusId) : null;
+      if (c) {
+        const others = stage.cards.length > 1
+          ? `<div class="f-others" role="group" aria-label="Cartas citadas pelo Ash">${stage.cards.map((x) => `
+              <button type="button" class="f-thumb" data-action="detail" data-id="${x.card_id}" aria-current="${x.card_id === c.card_id}" aria-label="${escapeHtml(x.name)}">${cardImage(x)}</button>`).join("")}</div>`
+          : "";
+        body.innerHTML = `<button type="button" class="back" data-action="stage-back">${BACK_ICON}Voltar ao estoque</button>
+          <div class="focus-main">${detailInner(c)}</div>${others}`;
+        body.scrollTop = 0;
+        return;
+      }
+      if (!stage.fan.length) {
+        body.innerHTML = `<h2>Estoque</h2><p class="lead">${stage.failed ? "Não foi possível carregar as cartas. Confira se o servidor está rodando." : "Carregando as cartas…"}</p>`;
+        return;
+      }
+      const angles = [-14, -7, 0, 7, 14], lifts = [22, 6, 0, 6, 22];
+      body.innerHTML = `<h2>As cartas mais valiosas em estoque</h2><p class="lead">Do estoque de hoje, da mais cara para a mais barata.</p>
+        <div class="fan${stage.deal ? " dealing" : ""}" id="fan">${stage.fan.map((c, i) => `
+          <button type="button" class="fan-card" data-action="detail" data-id="${c.card_id}" style="--r:${angles[i]}deg;--y:${lifts[i]}px;--i:${i}" aria-label="Ver ${escapeHtml(c.name)}">
+            ${cardImage(c)}<span class="tag">${BRL_SHORT.format(c.price_brl)}</span>
+          </button>`).join("")}</div>`;
+      // A animação de "distribuir" roda uma vez; depois sai para o hover funcionar.
+      if (stage.deal) { stage.deal = false; setTimeout(() => $("fan")?.classList.remove("dealing"), 1000); }
+    }
+
+    async function initStage() {
+      renderStage();
+      try {
+        stage.fan = (await loadCatalog()).filter((c) => c.stock > 0).sort((a, b) => b.price_brl - a.price_brl).slice(0, 5);
+        if (stage.focusId == null) stage.cards = stage.fan;
+      } catch { stage.failed = true; }
+      renderStage();
+      renderTray();
+      fillGreeting();
+    }
+
+    function backToFan() { stage.cards = stage.fan; stage.focusId = null; detailOnStage = false; renderStage(); }
+    function stageShow(cards) {
+      if (!cards.length) return;
+      stage.cards = cards; stage.focusId = cards[0].card_id;
+      detailCard = cards[0]; detailQty = 1; detailOnStage = true;
+      renderStage();
+      if (stageOn.matches && document.querySelector(".stage").dataset.tab !== "counter") document.querySelector(".stage").dataset.new = "";
+    }
+    // Sem palco (celular, tablet), a mão de cartas vem dentro do chat, sob a saudação.
+    function fillGreeting() {
+      const body = document.querySelector(".greeting.lone .msg-body");
+      if (!body || stageOn.matches || !stage.fan.length || body.querySelector(".strip")) return;
+      body.insertAdjacentHTML("beforeend", `<p class="strip-title">As cartas mais valiosas em estoque</p><div class="strip greeting-strip">${stage.fan.map(miniHtml).join("")}</div>`);
+    }
+    function showHero() { addGreeting(); backToFan(); fillGreeting(); }
+
+    // Abas do palco (em telas largas, catálogo e lista abrem aqui em vez de numa gaveta).
+    function showTab(tab) {
+      const st = document.querySelector(".stage");
+      st.dataset.tab = tab;
+      if (tab === "counter") st.removeAttribute("data-new");
+      st.querySelectorAll(".stage-tabs [role=tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+    }
+    function placePanels() {
+      (stageOn.matches ? $("panes") : document.body).append($("catalog"), $("list"));
+      closePanels();
+    }
+    stageOn.addEventListener("change", placePanels);
+    document.querySelector(".stage-tabs").addEventListener("click", (e) => {
+      const t = e.target.closest("[role=tab]");
+      if (!t) return;
+      if (t.dataset.tab === "catalog") openCatalog();
+      else if (t.dataset.tab === "list") openList();
+      else showTab("counter");
+    });
+
+    // A mão de cartas da lista, no pé do palco.
+    function renderTray() {
+      const items = list.map((i) => ({ ...i, card: cardsById.get(i.id) })).filter((i) => i.card);
+      const tray = $("tray");
+      if (!items.length) {
+        tray.innerHTML = '<div class="tray-label"><strong>Sua lista</strong><span>Vazia por enquanto</span></div><div class="tray-actions"><button type="button" class="btn-ghost" data-action="browse">Abrir catálogo</button></div>';
+        return;
+      }
+      const qty = items.reduce((n, i) => n + i.qty, 0);
+      const subtotal = items.reduce((sum, { card, qty: q }) => sum + card.price_brl * q, 0);
+      const shown = items.slice(0, 8);
+      tray.innerHTML = `
+        <div class="tray-label"><strong>Sua lista</strong><span>${qty} ${qty === 1 ? "carta" : "cartas"}</span></div>
+        <div class="tray-total"><span>Subtotal</span><strong>${BRL.format(subtotal)}</strong></div>
+        <div class="tray-cards">${shown.map(({ card: c, qty: q }) => `
+          <button type="button" class="bare t-card" data-action="detail" data-id="${c.card_id}" aria-label="${escapeHtml(c.name)}, ${q} na lista">${cardImage(c)}<span class="q">${q}</span></button>`).join("")}
+          ${items.length > shown.length ? `<span class="t-more">+${items.length - shown.length}</span>` : ""}</div>
+        <div class="tray-actions">
+          <button type="button" class="btn-ghost" data-action="edit-list">Editar</button>
+          <button type="button" class="btn-primary" data-action="quote">Pedir orçamento</button>
+        </div>`;
+    }
 
     // --- Conversa ---
     function scrollToEnd() { scroller.scrollTop = scroller.scrollHeight; }
@@ -590,7 +823,7 @@
       row.className = `msg ${role}`;
       const body = role === "user" ? escapeHtml(text).replace(/\n/g, "<br>") : role === "error" ? escapeHtml(text) : markdown(text);
       const strip = cards.length ? `<div class="strip" aria-label="Cartas citadas">${cards.map(miniHtml).join("")}</div>` : "";
-      row.innerHTML = `${role === "user" ? "" : '<div class="logo" aria-hidden="true"></div>'}<div class="msg-body"><div class="bubble">${body}</div>${strip}</div>`;
+      row.innerHTML = `<div class="msg-body">${role === "assistant" ? WHO : ""}<div class="bubble">${body}</div>${strip}</div>`;
       log.appendChild(row);
       scrollToEnd();
     }
@@ -598,7 +831,7 @@
     function addThinking() {
       const row = document.createElement("div");
       row.className = "msg thinking";
-      row.innerHTML = '<div class="logo" aria-hidden="true"></div><div class="msg-body"><div class="bubble"><span class="dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="label">Ash está procurando no estoque</span><small></small></div></div>';
+      row.innerHTML = '<div class="msg-body">' + WHO + '<div class="bubble"><span class="dots" aria-hidden="true"><span></span><span></span><span></span></span><span class="label">Ash está procurando no estoque</span><small></small></div></div>';
       log.appendChild(row);
       scrollToEnd();
       const started = Date.now();
@@ -642,7 +875,8 @@
     async function sendMessage(text) {
       text = text.trim();
       if (!text || send.disabled) return;
-      $("hero").hidden = true;
+      log.querySelectorAll(".chips, .strip-title, .greeting-strip").forEach((n) => n.remove());
+      log.querySelector(".lone")?.classList.remove("lone");
       addMessage("user", text);
       input.value = "";
       autosize();
@@ -656,6 +890,7 @@
         conversationStore.set(data.conversation_id);
         remember(data.cards || []);
         addMessage("assistant", data.reply, data.cards || []);
+        stageShow(data.cards || []);
         // Pedido registrado: a lista já virou pedido.
         if ((data.order_ids || []).length && list.length) { list = []; saveList(); toast("Pedido registrado. Sua lista foi esvaziada."); }
       } catch {
@@ -704,9 +939,12 @@
     function saveList() {
       listStore.set(JSON.stringify(list));
       const total = list.reduce((n, i) => n + i.qty, 0);
-      $("list-count").textContent = total;
-      $("list-count").hidden = total === 0;
-      if ($("list").classList.contains("open")) renderList();
+      for (const id of ["list-count", "tab-count"]) {
+        $(id).textContent = total;
+        $(id).hidden = total === 0;
+      }
+      renderTray();
+      renderList();
     }
 
     function addToList(cardId, qty = 1) {
@@ -732,13 +970,21 @@
       const items = list.map((i) => ({ ...i, card: cardsById.get(i.id) })).filter((i) => i.card);
       $("list-foot").hidden = items.length === 0;
       if (!items.length) {
-        $("list-items").innerHTML = '<div class="list-empty"><p>Sua lista está vazia. Adicione cartas pelo catálogo ou pelas sugestões do Ash.</p><button class="btn-ghost" type="button" data-action="browse">Abrir catálogo</button></div>';
+        const cheap = (catalog || []).filter((c) => c.stock > 0).sort((a, b) => a.price_brl - b.price_brl).slice(0, 4);
+        $("list-items").innerHTML = `<div class="list-empty"><p>Sua lista está vazia. Adicione cartas pelo catálogo ou pelas sugestões do Ash.</p><button class="btn-ghost" type="button" data-action="browse">Abrir catálogo</button></div>${cheap.length ? `
+          <h3 class="list-sub">As mais baratas em estoque</h3>
+          ${cheap.map((c) => `
+            <div class="list-item">
+              <button type="button" class="bare" data-action="detail" data-id="${c.card_id}" aria-label="Ver detalhes de ${escapeHtml(c.name)}">${cardImage(c)}</button>
+              <div><div class="li-name">${escapeHtml(c.name)}</div><div class="li-sub">${escapeHtml(c.set)} ${escapeHtml(c.number)}</div><div class="li-sub">${BRL.format(c.price_brl)}</div></div>
+              <button type="button" class="add" data-action="add" data-id="${c.card_id}">+ Lista</button>
+            </div>`).join("")}` : ""}`;
         return;
       }
       $("list-items").innerHTML = items.map(({ card: c, qty }) => `
         <div class="list-item">
           <button type="button" class="bare" data-action="detail" data-id="${c.card_id}" aria-label="Ver detalhes de ${escapeHtml(c.name)}">${cardImage(c)}</button>
-          <div><div class="li-name">${escapeHtml(c.name)}</div><div class="li-sub">${escapeHtml(c.set)} ${escapeHtml(c.number)}, ${BRL.format(c.price_brl)} cada</div></div>
+          <div><div class="li-name">${escapeHtml(c.name)}</div><div class="li-sub">${escapeHtml(c.set)} ${escapeHtml(c.number)}</div><div class="li-sub">${BRL.format(c.price_brl)} cada</div></div>
           <div class="li-right">
             <span class="stepper" role="group" aria-label="Quantidade de ${escapeHtml(c.name)}">
               <button type="button" data-action="dec" data-id="${c.card_id}" aria-label="Diminuir">−</button>
@@ -752,13 +998,14 @@
       $("list-subtotal").textContent = BRL.format(subtotal);
     }
 
-    $("list-send").addEventListener("click", () => {
+    function requestQuote() {
       const items = list.map((i) => ({ ...i, card: cardsById.get(i.id) })).filter((i) => i.card);
       if (!items.length) return;
       const lines = items.map(({ card, qty }) => `- ${qty}x ${card.name} (${card.set} ${card.number}, card_id ${card.card_id})`);
       closePanels();
       sendMessage(`Quero fechar este pedido:\n${lines.join("\n")}\nPode calcular o orçamento?`);
-    });
+    }
+    $("list-send").addEventListener("click", requestQuote);
     $("list-clear").addEventListener("click", () => { list = []; saveList(); });
 
     // --- Painéis laterais ---
@@ -788,10 +1035,11 @@
     function closePanels() {
       document.querySelectorAll(".drawer.open").forEach((d) => d.classList.remove("open"));
       $("scrim").classList.remove("open");
+      if (stageOn.matches) showTab("counter");
     }
 
     async function openCatalog() {
-      openPanel("catalog");
+      if (stageOn.matches) showTab("catalog"); else openPanel("catalog");
       renderTypes();
       $("pages").innerHTML = '<p class="empty">Carregando cartas…</p>';
       try {
@@ -804,7 +1052,7 @@
     }
 
     async function openList() {
-      openPanel("list");
+      if (stageOn.matches) showTab("list"); else openPanel("list");
       try { await loadCatalog(); } catch {}
       renderList();
     }
@@ -824,11 +1072,8 @@
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) closePanels(); });
 
-    // --- Detalhe da carta ---
-    let detailCard = null, detailQty = 1;
-
-    function renderDetail() {
-      const c = detailCard;
+    // --- Detalhe da carta (no palco em telas largas, num diálogo no celular) ---
+    function detailInner(c) {
       const [bg] = TYPES[c.type] || ["#999"];
       const inList = qtyInList(c.card_id);
       const room = Math.max(0, maxFor(c) - inList);
@@ -841,10 +1086,10 @@
              <button type="button" data-action="detail-inc" ${detailQty >= room ? "disabled" : ""} aria-label="Aumentar">+</button>
            </span>
            <button type="button" class="btn-primary" data-action="detail-add" data-id="${c.card_id}">Adicionar à lista</button>`;
-      $("detail-body").innerHTML = `
+      return `
         ${cardImage(c, true)}
-        <div>
-          <h3>${escapeHtml(c.name)}</h3>
+        <div class="d-info">
+          <h2 class="d-name">${escapeHtml(c.name)}</h2>
           <p class="d-set">${escapeHtml(c.set)}, carta ${escapeHtml(c.number)}</p>
           <dl>
             <dt>Raridade</dt><dd>${rarityHtml(c)} ${escapeHtml(c.rarity)}</dd>
@@ -854,7 +1099,7 @@
             <dt>Estoque</dt><dd>${stockHtml(c.stock)}</dd>
           </dl>
           <div class="d-price">${BRL.format(c.price_brl)}</div>
-          ${inList ? `<span class="stock">Você já tem ${inList} na lista.</span>` : ""}
+          ${inList ? `<p class="d-note">Você já tem ${inList} na lista.</p>` : ""}
           <div class="d-actions">
             ${buy}
             <button type="button" class="btn-ghost" data-action="ask" data-id="${c.card_id}">Perguntar ao Ash</button>
@@ -862,10 +1107,25 @@
         </div>`;
     }
 
+    function renderDetail() {
+      if (detailOnStage) renderStage();
+      else $("detail-body").innerHTML = detailInner(detailCard);
+    }
+
     function openDetail(cardId) {
-      detailCard = cardsById.get(cardId);
-      if (!detailCard) return;
+      const c = cardsById.get(cardId);
+      if (!c) return;
+      detailCard = c;
       detailQty = 1;
+      if (stageOn.matches) {
+        detailOnStage = true;
+        if (!stage.cards.some((x) => x.card_id === cardId)) stage.cards = [c];
+        stage.focusId = cardId;
+        showTab("counter");
+        renderStage();
+        return;
+      }
+      detailOnStage = false;
       renderDetail();
       if (!$("detail").open) $("detail").showModal();
     }
@@ -882,6 +1142,9 @@
         case "dec": setQty(id, qtyInList(id) - 1); break;
         case "remove": setQty(id, 0); break;
         case "browse": openCatalog(); break;
+        case "stage-back": backToFan(); break;
+        case "edit-list": openList(); break;
+        case "quote": requestQuote(); break;
         case "detail-inc": detailQty++; renderDetail(); break;
         case "detail-dec": detailQty--; renderDetail(); break;
         case "detail-add": addToList(id, detailQty); detailQty = 1; renderDetail(); break;
@@ -946,7 +1209,8 @@
     setInterval(checkStatus, 30000);
     saveList();
     loadHistory();
-    loadCatalog().catch(() => {});
+    placePanels();
+    initStage();
     if (location.hash === "#catalogo") openCatalog();
     else if (location.hash === "#lista") openList();
     else input.focus();
