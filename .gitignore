@@ -13,3 +13,6 @@ __pycache__/
 
 # Enunciado do projeto
 *.pdf
+
+# Tutoriais de deploy (estes PDFs são versionados)
+!docs/*.pdf
