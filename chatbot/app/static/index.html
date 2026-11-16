@@ -859,6 +859,16 @@
       }
     }
 
+    function newMessageId() {
+      // crypto.randomUUID() só existe em HTTPS ou localhost; o ALB serve por HTTP.
+      // getRandomValues funciona nos dois. Gera um UUID v4.
+      const b = crypto.getRandomValues(new Uint8Array(16));
+      b[6] = (b[6] & 0x0f) | 0x40;
+      b[8] = (b[8] & 0x3f) | 0x80;
+      const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+      return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    }
+
     async function postWithRetry(body, attempts = 3) {
       // O mesmo message_id é reenviado nas retentativas; o servidor não duplica.
       for (let i = 1; ; i++) {
@@ -883,7 +893,7 @@
       send.disabled = true;
       const thinking = addThinking();
       try {
-        const res = await postWithRetry({ message: text, conversation_id: conversationStore.get(), message_id: crypto.randomUUID() });
+        const res = await postWithRetry({ message: text, conversation_id: conversationStore.get(), message_id: newMessageId() });
         const data = await res.json().catch(() => ({}));
         thinking.remove();
         if (!res.ok) { addMessage("error", data.detail || `O servidor respondeu com erro ${res.status}. Tente enviar de novo.`); return; }
@@ -893,9 +903,10 @@
         stageShow(data.cards || []);
         // Pedido registrado: a lista já virou pedido.
         if ((data.order_ids || []).length && list.length) { list = []; saveList(); toast("Pedido registrado. Sua lista foi esvaziada."); }
-      } catch {
+      } catch (err) {
+        console.error("falha ao enviar a mensagem", err);
         thinking.remove();
-        addMessage("error", "Sem conexão com o servidor. Confira se os containers estão rodando (docker compose ps) e envie de novo.");
+        addMessage("error", "Sem conexão com o servidor. Confira se ele está no ar e envie de novo.");
       } finally {
         send.disabled = false;
         input.focus();

@@ -29,6 +29,10 @@ ORDER_CORRECTION = (
     "caso contrário, peça o que falta. Nunca invente números de pedido."
 )
 ORDER_ID_RE = re.compile(r"\bPKM-[A-Z0-9]{4,}\b")
+OFF_TOPIC_REPLY = "Só consigo ajudar com as cartas e os pedidos da Pokémart. Quer que eu procure alguma carta?"
+# Um vendedor de cartas nunca precisa responder com bloco de código; se aparecer
+# um, o cliente convenceu o modelo a sair do escopo (o prompt é a 1ª trava, esta a 2ª).
+CODE_BLOCK_MARKER = "```"
 
 
 @dataclass
@@ -63,6 +67,15 @@ class SalesAgent:
         conversation_id: str | None = None,
         client_message_id: str | None = None,
     ) -> AgentResult:
+        # Retry da primeira mensagem: o cliente ainda não recebeu o
+        # conversation_id, então reenvia sem ele. O message_id (UUID gerado pelo
+        # cliente) identifica a conversa que já foi criada no primeiro envio.
+        if conversation_id is None and client_message_id:
+            conversation_id = db.scalar(
+                select(Message.conversation_id).where(
+                    Message.role == "user", Message.client_message_id == client_message_id
+                )
+            )
         conversation = self._get_or_create_conversation(db, conversation_id)
 
         # Repetição da mesma requisição (retry do cliente/ALB): devolve a
@@ -110,6 +123,9 @@ class SalesAgent:
                         messages.append({"role": "user", "content": ORDER_CORRECTION.format(ids=", ".join(invented))})
                         continue
                     text = ORDER_NOT_REGISTERED_REPLY
+                if CODE_BLOCK_MARKER in text:
+                    log.warning("agent_off_topic_blocked", extra={"ctx": {"conversation_id": conversation.id, "reason": "code_block"}})
+                    text = OFF_TOPIC_REPLY
                 db.add(Message(conversation_id=conversation.id, role="assistant", content=text))
                 db.commit()
                 return AgentResult(conversation.id, text, ctx.created_orders, cards=self._cards_mentioned(db, ctx, text))

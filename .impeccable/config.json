@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "chatbot/app/static/index.html"
+        ],
+        "createdAt": "2026-11-16T18:26:53.022Z",
+        "reason": "model triage: .dots is the typing indicator shown only while /api/chat request is in flight (live state), predates session (commit 919f53d)"
+      }
+    ]
+  }
+}
