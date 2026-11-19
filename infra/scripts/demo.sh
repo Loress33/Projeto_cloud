@@ -2,6 +2,8 @@
 # Demonstrações da Parte 5 do guia (escala, ciclo de vida, falhas, mensageria),
 # adaptadas ao deploy real em us-east-2: serviços chat-api e order-worker, LLM na
 # API da NVIDIA, ALB ProjELB, banco database-projeto.
+# Para o ambiente do Terraform em São Paulo:
+#   AWS_REGION=sa-east-1 ALB_NAME=pokemart TG_NAME=pokemart-api DB_ID=pokemart-db infra/scripts/demo.sh <cenário>
 #
 # Deixe um terminal com "demo.sh monitor" e rode os cenários em outro.
 # uso: infra/scripts/demo.sh <cenário> [args]   (sem argumentos lista os cenários)
@@ -12,10 +14,12 @@ export AWS_DEFAULT_REGION=$AWS_REGION
 export AWS_PAGER=""
 APP=pokemart
 CLUSTER=pokemart
-DB_ID=database-projeto
+DB_ID=${DB_ID:-database-projeto}
+ALB_NAME=${ALB_NAME:-ProjELB}
+TG_NAME=${TG_NAME:-ProjectGroup}
 DIR=$(cd "$(dirname "$0")" && pwd)
 
-ALB_DNS=$(aws elbv2 describe-load-balancers --names ProjELB --query 'LoadBalancers[0].DNSName' --output text)
+ALB_DNS=$(aws elbv2 describe-load-balancers --names $ALB_NAME --query 'LoadBalancers[0].DNSName' --output text)
 QUEUE_URL=$(aws sqs get-queue-url --queue-name $APP-order-events --query QueueUrl --output text)
 DLQ_URL=$(aws sqs get-queue-url --queue-name $APP-order-events-dlq --query QueueUrl --output text)
 
@@ -69,7 +73,7 @@ estado)  # visão rápida de serviços, frota e alvos do ALB
   titulo "Serviços"; servicos
   titulo "Frota"; frota
   titulo "Alvos do ALB"
-  aws elbv2 describe-target-health --target-group-arn "$(aws elbv2 describe-target-groups --names ProjectGroup --query 'TargetGroups[0].TargetGroupArn' --output text)" \
+  aws elbv2 describe-target-health --target-group-arn "$(aws elbv2 describe-target-groups --names $TG_NAME --query 'TargetGroups[0].TargetGroupArn' --output text)" \
     --query 'TargetHealthDescriptions[].[Target.Id,Target.Port,TargetHealth.State]' --output text | sed 's/^/  /' ;;
 
 jornada)  # 5.1: conversa -> pedido no RDS -> evento no SQS -> worker confirma

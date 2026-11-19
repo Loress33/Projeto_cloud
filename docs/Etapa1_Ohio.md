@@ -51,7 +51,7 @@ flowchart LR
 | | Sub-redes privadas de aplicação | `projeto-subnet-private1-us-east-2a` (10.0.1.0/24), `projeto-subnet-private2-us-east-2b` (10.0.5.0/24): instâncias do ECS, saída pelo NAT |
 | | Sub-redes de dados | `RDS-Pvt-subnet-1/2/3` (2a, 2c, 2b): sem rota para a internet |
 | | Internet Gateway, NAT Gateway, endpoint de gateway do S3 | Um NAT só (na 2a), para reduzir custo |
-| Segurança | SG `Web Security Group` | ALB: 80 aberto à internet |
+| Segurança | SG `Web Security Group` | ALB: 80 aberto à internet. A 443 também está liberada, mas sem listener: a conexão é recusada na hora. Navegadores de celular tentam HTTPS antes de HTTP, e com a porta fechada em silêncio esperavam o tempo limite inteiro antes de voltar para HTTP |
 | | SG `pokemart-ecs` | Instâncias: portas dinâmicas 32768-65535 só a partir do SG do ALB |
 | | SG `rds-ec2-1` | Banco: 5432 só a partir de `pokemart-ecs` |
 | Entrada | ALB `ProjELB`, listener 80, target group `ProjectGroup` | Health check `/health/ready` (testa o banco) a cada 15 s; desligamento em 30 s |
