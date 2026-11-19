@@ -144,9 +144,11 @@ falha-task)  # 5.4: para uma task do chat-api; o ECS repõe e a outra réplica s
   sleep 30; titulo "Eventos do serviço"; eventos chat-api; servicos ;;
 
 falha-instancia)  # 5.5: derruba uma instância sem drenagem; dados continuam no RDS
-  iid=$(aws ec2 describe-instances --filters Name=tag:Name,Values=$APP-general Name=instance-state-name,Values=running \
-    --query 'Reservations[0].Instances[0].InstanceId' --output text)
-  titulo "Terminando $iid sem drenagem"
+  # A instância ACTIVE com mais tasks: derrubar uma vazia não mostra nada.
+  read -r iid n < <(aws ecs describe-container-instances --cluster $CLUSTER \
+    --container-instances $(aws ecs list-container-instances --cluster $CLUSTER --status ACTIVE --query 'containerInstanceArns' --output text) \
+    --query 'containerInstances[].[ec2InstanceId,runningTasksCount]' --output text | sort -k2 -nr | head -1)
+  titulo "Terminando $iid ($n tasks) sem drenagem"
   aws ec2 terminate-instances --instance-ids "$iid" --query 'TerminatingInstances[0].CurrentState.Name' --output text
   echo "  esperado: alguns 502/503 no monitor por até ~45 s; depois tudo 200. Acompanhe com: demo.sh estado" ;;
 

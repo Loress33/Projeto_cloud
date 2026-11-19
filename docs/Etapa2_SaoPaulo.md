@@ -153,20 +153,26 @@ Monitor (`demo.sh monitor`, 1 requisição por segundo no catálogo) ligado o te
 | `idempotencia` | Mesmo `message_id`: mesma conversa, `replayed: true`, 0,06 s |
 | `duplicidade` | Evento reentregue: `order_already_processed`, pedido inalterado |
 | `falha-task` | Task do `chat-api` parada; o ECS repôs em ~30 s; 62 requisições na janela, 0 erros |
-| `drenar` | A instância escolhida estava vazia (era a que o capacity provider tinha acabado de lançar): 0 tasks a mover; o ASG repôs a instância em ~30 s; 353 requisições, 0 erros. Na apresentação, repita numa instância com tasks |
+| `drenar` | 1ª rodada: a instância escolhida estava vazia (0 tasks a mover; 353 requisições, 0 erros). Por isso o cenário agora escolhe a instância com mais tasks. 2ª rodada: as 2 tasks de `i-014e6beb3f180a6b0` saíram em ~45 s, o ASG trocou a instância e o monitor registrou 112 requisições, 0 erros |
 | `carga 40 300` | 147.010 requisições em 5 min (490 req/s), p50 0,07 s, p95 0,17 s, 0 erros. O alarme de `ALBRequestCountPerTarget` disparou ao fim dos 5 min e levou o `chat-api` de 2 para 8 tasks, todas `RUNNING` em 30 s |
 | `capacidade 11` | 11 tasks não cabem em 3 `t3.small`: o capacity provider subiu o ASG de 3 para 4 instâncias (alarme do managed scaling às 13:20:25) e as 11 tasks rodaram. `demo.sh normal` devolve os limites 2 a 8 |
 | `dlq` | Mensagem inválida: 3 tentativas, uma por minuto, depois DLQ; alarme `pokemart-dlq-not-empty` em `ALARM` |
 | `evento-perdido` | Worker parado, pedido `PKM-4E804DFE` criado, fila esvaziada (o evento se perdeu). Com o worker de volta, a reconciliação confirmou o pedido 5 min depois (`order_event_missing`) e o alarme `pokemart-OrderEventMissing` disparou |
 | `llm-fora` / `llm-volta` | Chat `503` amigável, catálogo `200`; ao voltar, o chat responde |
 
-Não rodados em São Paulo (o modo automático do agente bloqueia ações que derrubam recursos; foram ensaiados em Ohio): `falha-instancia`, `failover-db` e `drenar` numa instância com tasks. Comandos:
+Os cenários que derrubam recursos rodaram em seguida, com o monitor religado:
+
+| Cenário | Resultado |
+|---|---|
+| Remoção (scale-in da frota) | Depois da drenagem, as 5 tasks ficaram em 2 instâncias e sobraram 2 vazias. Com alvo de 80%, o capacity provider precisa de 3 (2 ÷ 0,8 = 2,5). Às 14:27:40 o alarme de redução baixou o ASG de 4 para 3 e removeu uma instância **vazia**, passando pela drenagem gerenciada. 1.056 requisições até ali, 0 erros |
+| `falha-instancia` | Instância `i-0b2341cc1c68f644f` (2 tasks) terminada **sem drenagem** às 14:28:33. O ALB levou ~35 s para tirar o alvo morto (3 health checks de 15 s): 7 respostas `502` e 4 timeouts de 5 s entre 14:28:38 e 14:29:13, 11 de 73 requisições na janela; depois, tudo `200`. O ASG lançou a substituta em 21 s, o ECS repôs a task às 14:29:14 e os dois serviços voltaram ao desejado às 14:29:49 (~76 s). Pedidos anteriores (`PKM-02D7550E`, `PKM-4E804DFE`) continuam `CONFIRMED`: nada se perdeu |
+
+Ciclo completo de instâncias em São Paulo: **inclusão** (`capacidade`, 3 → 4), **drenagem** e **substituição** (`drenar`), **remoção** (scale-in 4 → 3) e **recuperação após perda** (`falha-instancia`).
+
+O failover do banco (`failover-db`) não foi repetido em São Paulo: não é exigido pelo enunciado e foi ensaiado em Ohio. Para rodar:
 
 ```bash
 export AWS_REGION=sa-east-1 ALB_NAME=pokemart TG_NAME=pokemart-api DB_ID=pokemart-db
-infra/scripts/demo.sh monitor            # num terminal à parte
-infra/scripts/demo.sh drenar
-infra/scripts/demo.sh falha-instancia
 getent hosts $(cd infra/envs/saopaulo && terraform output -raw db_address)   # IP antes
 infra/scripts/demo.sh failover-db
 getent hosts $(cd infra/envs/saopaulo && terraform output -raw db_address)   # IP depois: deve mudar de sub-rede
