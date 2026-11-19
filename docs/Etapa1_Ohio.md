@@ -54,7 +54,7 @@ flowchart LR
 | Segurança | SG `Web Security Group` | ALB: 80 aberto à internet. A 443 também está liberada, mas sem listener: a conexão é recusada na hora. Navegadores de celular tentam HTTPS antes de HTTP, e com a porta fechada em silêncio esperavam o tempo limite inteiro antes de voltar para HTTP |
 | | SG `pokemart-ecs` | Instâncias: portas dinâmicas 32768-65535 só a partir do SG do ALB |
 | | SG `rds-ec2-1` | Banco: 5432 só a partir de `pokemart-ecs` |
-| Entrada | ALB `ProjELB`, listener 80, target group `ProjectGroup` | Health check `/health/ready` (testa o banco) a cada 15 s; desligamento em 30 s |
+| Entrada | ALB `ProjELB`, listener 80, target group `ProjectGroup` | Health check `/health/ready` (testa o banco) a cada 10 s, alvo doente após 2 falhas (antes 15 s × 3; ver o relatório final, seção 10.1); desligamento em 30 s |
 | Computação | Cluster ECS `pokemart` (Container Insights ligado) | Capacity provider `pokemart-general-cp`: managed scaling (alvo 80%), proteção de scale-in e drenagem gerenciada |
 | | Launch template `pokemart-general` | AMI ECS otimizada (AL2023), `t3.small`, disco gp3 criptografado, IMDSv2 obrigatório com hop limit 1 |
 | | ASG `pokemart-general` | mín 2, máx 4, nas duas sub-redes privadas |
@@ -135,5 +135,5 @@ Testado com o modelo real (imagem `v4`): 8 de 8 tentativas fora do escopo recusa
 
 ## Pendências
 
-- **Decisão do health check do ALB:** ele usa `/health/ready`, que testa o banco. Uma queda do banco curta (como o failover, ≈ 22 s) passa sem reiniciar tasks; uma queda acima de 45 s faria o ECS substituir as tasks à toa, porque o problema não está nelas. A alternativa é usar `/health` (só o processo) no ALB; mantivemos `/health/ready` para tirar de rotação uma task que perdeu o banco sozinha. Durante a queda, a API devolve `503` (`database unavailable`) desde a imagem `v5`; antes devolvia `500`.
+- **Decisão do health check do ALB:** ele usa `/health/ready`, que testa o banco. Com o health check original (15 s × 3), uma queda do banco de até ~45 s passava sem reiniciar tasks; o failover ensaiado (≈ 22 s de erros) passou assim. Com o health check atual (10 s × 2), que tira uma instância morta do ar mais rápido, o limite cai para ~20 s: um failover como o ensaiado provavelmente faria o ECS substituir tasks à toa, porque o problema não está nelas. A alternativa é usar `/health` (só o processo) no ALB; mantivemos `/health/ready` para tirar de rotação uma task que perdeu o banco sozinha. Durante a queda, a API devolve `503` (`database unavailable`) desde a imagem `v5`; antes devolvia `500`.
 - **HTTPS:** o ALB serve só HTTP. HTTPS exige um domínio próprio para emitir o certificado no ACM.

@@ -1,0 +1,59 @@
+// Arquitetura do Pokémart na AWS (igual nas duas regiões).
+// Gerar: dot -Tsvg docs/img/arquitetura.dot -o docs/img/arquitetura.svg
+digraph pokemart {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=11, nodesep=0.45, ranksep=0.5, newrank=true, pad=0.15];
+  node  [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#5f6b7a", penwidth=1.1];
+  edge  [fontname="DejaVu Sans", fontsize=9, color="#5f6b7a", arrowsize=0.7];
+
+  cliente [label="Cliente (navegador)", shape=oval, fillcolor="#eef3fb"];
+
+  subgraph cluster_vpc {
+    label="VPC própria, 2 zonas de disponibilidade"; labeljust=l; style=rounded; color="#8a96a8";
+
+    subgraph cluster_pub {
+      label="Sub-redes públicas"; labeljust=l; style="rounded,dashed"; color="#9aa6b8";
+      alb [label="Application Load Balancer\nHTTP 80 · health check /health/ready", fillcolor="#e8f4ec", color="#2f8a4c"];
+      nat [label="NAT Gateway", fillcolor="#f4f4f4"];
+    }
+
+    subgraph cluster_app {
+      label="Sub-redes privadas: cluster ECS sobre EC2\n(ASG de t3.small, 2 a 4, capacity provider com alvo de 80%)"; labeljust=l; style="rounded,dashed"; color="#9aa6b8";
+      api    [label="chat-api · 2 a 8 tasks\nFastAPI + agente de vendas\n256 CPU · 512/768 MiB", fillcolor="#eef3fb", color="#3a6fb5"];
+      worker [label="order-worker · 1 a 4 tasks\nconfirma pedidos + reconciliação\n128 CPU · 256/384 MiB", fillcolor="#eef3fb", color="#3a6fb5"];
+    }
+
+    subgraph cluster_data {
+      label="Sub-redes de dados (sem rota para a internet)"; labeljust=l; style="rounded,dashed"; color="#9aa6b8";
+      rds [label="RDS PostgreSQL 18 · Multi-AZ · criptografado\nconversas, catálogo, estoque, pedidos", shape=cylinder, fillcolor="#f3eefb", color="#6b4fb5"];
+    }
+  }
+
+  subgraph cluster_regional {
+    label="Serviços regionais usados pelas tasks (imagem, segredos, logs e métricas)"; labeljust=l; style="rounded,dashed"; color="#9aa6b8";
+    sqs     [label="SQS order-events\n+ DLQ (3 tentativas)", shape=box3d, fillcolor="#fdf0f0", color="#b54f4f"];
+    ecr     [label="ECR\nimagem chat-api:<hash>", fillcolor="#f4f4f4"];
+    secrets [label="Secrets Manager (senha do RDS)\nParameter Store (chave do modelo)", fillcolor="#f4f4f4"];
+    cw      [label="CloudWatch: logs, 9 metric filters,\n18 alarmes → SNS, painel, Logs Insights", fillcolor="#f4f4f4"];
+    trail   [label="CloudTrail", fillcolor="#f4f4f4"];
+  }
+
+  nvidia [label="API da NVIDIA (modelo)\ncompatível com a API da OpenAI", fillcolor="#fff6e5", color="#c98a14"];
+
+  cliente -> alb [label=" HTTP"];
+  alb -> api [label=" portas dinâmicas"];
+  api -> rds [xlabel="5432 "];
+  worker -> rds [xlabel=" 5432"];
+  api -> sqs [label=" order.created"];
+  sqs -> worker [label=" consome"];
+  api -> nat [style=dashed, label=" chamadas ao modelo"];
+  nat -> nvidia [style=dashed, label=" HTTPS"];
+
+  { rank=same; alb; nat; }
+  { rank=same; api; worker; }
+  // serviços regionais abaixo da VPC, em duas linhas
+  rds -> ecr [style=invis];
+  { rank=same; sqs; ecr; secrets; }
+  { rank=same; cw; trail; }
+  ecr -> cw [style=invis];
+  secrets -> trail [style=invis];
+}

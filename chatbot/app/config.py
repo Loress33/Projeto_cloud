@@ -32,6 +32,9 @@ def _database_url() -> str:
 @dataclass(frozen=True)
 class Settings:
     database_url: str
+    db_pool_size: int
+    db_max_overflow: int
+    db_pool_timeout_s: float
     llm_base_url: str
     llm_api_key: str
     llm_model: str
@@ -49,6 +52,13 @@ class Settings:
     def from_env(cls) -> "Settings":
         return cls(
             database_url=_database_url(),
+            # Conexões por processo = pool + overflow. Some todas as tasks no
+            # máximo da escala e compare com o max_connections do banco
+            # (db.t3.micro: ~80). O padrão do SQLAlchemy (5 + 10) esgotou o
+            # banco com 8 tasks no teste de carga.
+            db_pool_size=int(os.getenv("DB_POOL_SIZE", "5")),
+            db_max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "3")),
+            db_pool_timeout_s=float(os.getenv("DB_POOL_TIMEOUT_S", "10")),
             llm_base_url=os.getenv("LLM_BASE_URL", "http://localhost:11434/v1"),
             llm_api_key=os.getenv("LLM_API_KEY", "ollama"),
             llm_model=os.getenv("LLM_MODEL", "qwen2.5:7b"),

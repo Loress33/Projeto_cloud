@@ -19,12 +19,15 @@ resource "aws_lb_target_group" "api" {
   deregistration_delay = 30
 
   # /health/ready testa o banco: tira de rotação uma task que perdeu o banco.
+  # 10 s x 2 falhas: um alvo morto (instância perdida) sai em ~20 s, não em
+  # ~45 s. Custo: uma queda do banco acima de ~20 s marca as tasks como doentes
+  # e o ECS as reinicia sem necessidade (o failover do RDS leva 20 a 45 s).
   health_check {
     path                = "/health/ready"
-    interval            = 15
+    interval            = 10
     timeout             = 5
     healthy_threshold   = 2
-    unhealthy_threshold = 3
+    unhealthy_threshold = 2
     matcher             = "200"
   }
 }

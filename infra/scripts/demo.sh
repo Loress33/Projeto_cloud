@@ -51,6 +51,35 @@ novo_pedido() {  # conversa de venda até o pedido; deixa o número em $order
   [[ -n $order ]] || { echo "  o modelo não criou o pedido; resposta: $(jq -r .reply <<<"$r")"; exit 1; }
   echo "  pedido: $order"
 }
+relatorio() {  # inicio fim (UTC, ISO): tabela por minuto tirada do CloudWatch
+  local lb queries
+  lb=$(aws elbv2 describe-load-balancers --names $ALB_NAME --query 'LoadBalancers[0].LoadBalancerArn' --output text); lb=${lb#*loadbalancer/}
+  queries=$(jq -nc --arg lb "$lb" --arg c "$CLUSTER" --arg asg "$APP-general" '[
+    {Id:"req",  MetricStat:{Metric:{Namespace:"AWS/ApplicationELB",MetricName:"RequestCount",Dimensions:[{Name:"LoadBalancer",Value:$lb}]},Period:60,Stat:"Sum"}},
+    {Id:"p95",  MetricStat:{Metric:{Namespace:"AWS/ApplicationELB",MetricName:"TargetResponseTime",Dimensions:[{Name:"LoadBalancer",Value:$lb}]},Period:60,Stat:"p95"}},
+    {Id:"e5xx", MetricStat:{Metric:{Namespace:"AWS/ApplicationELB",MetricName:"HTTPCode_Target_5XX_Count",Dimensions:[{Name:"LoadBalancer",Value:$lb}]},Period:60,Stat:"Sum"}},
+    {Id:"api",  MetricStat:{Metric:{Namespace:"ECS/ContainerInsights",MetricName:"RunningTaskCount",Dimensions:[{Name:"ClusterName",Value:$c},{Name:"ServiceName",Value:"chat-api"}]},Period:60,Stat:"Maximum"}},
+    {Id:"cpu",  MetricStat:{Metric:{Namespace:"AWS/ECS",MetricName:"CPUUtilization",Dimensions:[{Name:"ClusterName",Value:$c},{Name:"ServiceName",Value:"chat-api"}]},Period:60,Stat:"Average"}},
+    {Id:"wrk",  MetricStat:{Metric:{Namespace:"ECS/ContainerInsights",MetricName:"RunningTaskCount",Dimensions:[{Name:"ClusterName",Value:$c},{Name:"ServiceName",Value:"order-worker"}]},Period:60,Stat:"Maximum"}},
+    {Id:"inst", MetricStat:{Metric:{Namespace:"AWS/AutoScaling",MetricName:"GroupInServiceInstances",Dimensions:[{Name:"AutoScalingGroupName",Value:$asg}]},Period:60,Stat:"Maximum"}}]')
+  aws cloudwatch get-metric-data --start-time "$1" --end-time "$2" --metric-data-queries "$queries" --output json \
+  | python3 -c '
+import json, sys
+from datetime import datetime
+rows = {}
+for r in json.load(sys.stdin)["MetricDataResults"]:
+    for t, v in zip(r["Timestamps"], r["Values"]):
+        rows.setdefault(t, {})[r["Id"]] = v
+fmt = lambda v, f: "" if v is None else f.format(v)
+print("  hora   req/min  p95 ALB  5xx  CPU api  tasks api  workers  instâncias")
+for t in sorted(rows):
+    m = rows[t]
+    hora = datetime.fromisoformat(t).astimezone().strftime("%H:%M")
+    print("  {}  {:>7}  {:>7}  {:>3}  {:>7}  {:>9}  {:>7}  {:>10}".format(hora,
+        fmt(m.get("req"), "{:.0f}"), fmt(m.get("p95"), "{:.3f}s"), fmt(m.get("e5xx"), "{:.0f}"),
+        fmt(m.get("cpu"), "{:.0f}%"), fmt(m.get("api"), "{:.0f}"), fmt(m.get("wrk"), "{:.0f}"), fmt(m.get("inst"), "{:.0f}")))
+'
+}
 set_llm_url() {  # registra nova revisão do chat-api com outro LLM_BASE_URL e faz o deploy
   local td tmp
   tmp=$(mktemp)
@@ -200,6 +229,42 @@ evento-perdido)  # 5.7 falha parcial: o evento do pedido se perde; a reconcilia�
     echo "  $(date +%T) $order: $st"; [[ $st == CONFIRMED ]] && break; sleep 20
   done
   aws logs tail /ecs/$APP/order-worker --since 15m | grep -E "order_event_missing|order_confirmed" | grep "$order" | cut -c1-250 ;;
+
+degraus)  # 5.8: carga em degraus (conexões:segundos) + tabela por minuto do CloudWatch
+  steps=${2:-"10:240 40:360 80:360 10:240"}
+  t0=$(date -u -d '-3 min' +%FT%TZ)
+  for st in $steps; do
+    titulo "$(date +%T) degrau: ${st%%:*} conexões por ${st##*:} s"
+    python3 "$DIR/carga.py" "http://$ALB_DNS/api/cards?limit=5" "${st%%:*}" "${st##*:}" | tail -1
+  done
+  echo "  fim da carga: $(date +%T). As métricas do CloudWatch chegam com ~2 min de atraso."
+  echo "  tabela completa (inclua o scale-in rodando de novo ~20 min depois):"
+  echo "  demo.sh relatorio $t0 \$(date -u +%FT%TZ)" ;;
+
+relatorio)  # tabela por minuto: demo.sh relatorio <início UTC> <fim UTC>
+  relatorio "${2:?uso: demo.sh relatorio 2026-11-19T17:00:00Z 2026-11-19T17:30:00Z}" "${3:-$(date -u +%FT%TZ)}" ;;
+
+fila)  # 5.2 escala do worker: enche a fila com entregas duplicadas de um pedido existente
+  order=${2:?uso: demo.sh fila PKM-XXXXXXXX [quantidade]}
+  py=${PYTHON:-python3}
+  "$py" -c 'import boto3' 2>/dev/null || { echo "precisa de boto3: PYTHON=chatbot/.venv/bin/python demo.sh fila ..."; exit 1; }
+  titulo "Enchendo a fila"
+  "$py" "$DIR/encher_fila.py" "$QUEUE_URL" "$AWS_REGION" "$order" "${3:-6000}"
+  titulo "Fila e workers (alvo: 10 mensagens visíveis por worker)"
+  # Os contadores do SQS são aproximados e atrasam: logo depois do envio podem
+  # dizer 0. Por isso conta também as mensagens em processamento e só aceita
+  # "fila vazia" depois do primeiro minuto.
+  for i in $(seq 90); do
+    read -r q p < <(aws sqs get-queue-attributes --queue-url "$QUEUE_URL" \
+      --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible \
+      --query 'Attributes.[ApproximateNumberOfMessages,ApproximateNumberOfMessagesNotVisible]' --output text)
+    w=$(aws ecs describe-services --cluster $CLUSTER --services order-worker --query 'services[0].[runningCount,desiredCount]' --output text | tr '\t' '/')
+    echo "  $(date +%T) fila: $q   em processamento: $p   workers rodando/desejado: $w"
+    [[ $q -eq 0 && $p -eq 0 && $i -gt 3 ]] && break; sleep 20
+  done
+  aws application-autoscaling describe-scaling-activities --service-namespace ecs --resource-id service/$CLUSTER/order-worker \
+    --max-items 3 --query 'ScalingActivities[].[StartTime,Description]' --output text | sed 's/^/  /'
+  curl -s "http://$ALB_DNS/api/orders/$order" | jq -c '{order_id, status, total_brl}' ;;
 
 llm-fora)  # 5.7 dependência indisponível: o chat responde 503 amigável; catálogo e pedidos seguem
   set_llm_url "http://10.255.255.1/v1" 5
