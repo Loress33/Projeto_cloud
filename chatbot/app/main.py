@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.orm import Session
 
 from app import services
@@ -55,9 +56,11 @@ def get_agent() -> SalesAgent:
 
 
 @app.exception_handler(OperationalError)
-async def database_unavailable(_: Request, exc: OperationalError):
-    # Banco fora do ar (failover do RDS, rede): 503 diz ao cliente e ao ALB que é
-    # temporário e vale tentar de novo; 500 pareceria defeito da aplicação.
+@app.exception_handler(PoolTimeoutError)
+async def database_unavailable(_: Request, exc: Exception):
+    # Banco fora do ar (failover do RDS, rede) ou pool de conexões esgotado sob
+    # carga: 503 diz ao cliente e ao ALB que é temporário e vale tentar de novo;
+    # 500 pareceria defeito da aplicação.
     log.error("database_unavailable", extra={"ctx": {"error": str(exc)[:300]}})
     return JSONResponse(status_code=503, content={"detail": "database unavailable"})
 
