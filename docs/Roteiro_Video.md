@@ -7,14 +7,14 @@ Duração alvo: **~9 min 40 s** (limite de 10 min, com um pouco de folga).
 | # | Parte | Quem grava | Tempo | Acumulado |
 |---|---|---|---|---|
 | 0 | Introdução | Daniel | 0:40 | 0:40 |
-| 1 | Funcionamento do MVP | Bernardo | 1:30 | 2:10 |
+| 1 | Funcionamento do MVP | Daniel | 1:30 | 2:10 |
 | 2 | Escalonamento das tasks | João | 1:30 | 3:40 |
-| 3 | Escalonamento das instâncias EC2 | Rafael | 1:30 | 5:10 |
+| 3 | Escalonamento das instâncias EC2 | Bernardo | 1:30 | 5:10 |
 | 4 | Substituição de componentes defeituosos | Lorenzo | 1:30 | 6:40 |
 | 5 | Persistência de dados | Rafael | 1:15 | 7:55 |
-| 6 | Criação completa em SP + encerramento | Daniel | 1:45 | 9:40 |
+| 6 | Criação completa em SP + encerramento | Rafael | 1:45 | 9:40 |
 
-Daniel abre e fecha o vídeo. A criação em SP fica por último porque amarra tudo: "o que vocês viram foi criado por um único `terraform apply`". Rafael faz as partes 3 e 5, que usam os mesmos comandos de capacidade e o mesmo banco.
+Daniel abre o vídeo e apresenta o MVP logo em seguida, então a introdução e a parte 1 podem ser gravadas de uma vez. Rafael fecha: faz a persistência (parte 5) e, na sequência, a criação em SP (parte 6), que amarra tudo ("o que vocês viram foi criado por um único `terraform apply`"). Como as duas partes dele são seguidas, dá para gravá-las no mesmo take.
 
 ## Preparação (antes de gravar)
 
@@ -43,7 +43,7 @@ Daniel abre e fecha o vídeo. A criação em SP fica por último porque amarra t
 
 ---
 
-## 1. Funcionamento do MVP: Bernardo (1:30)
+## 1. Funcionamento do MVP: Daniel (1:30)
 
 **Tela:** navegador na URL do ALB, depois terminal.
 
@@ -72,7 +72,7 @@ Daniel abre e fecha o vídeo. A criação em SP fica por último porque amarra t
 
 ---
 
-## 3. Escalonamento das instâncias EC2: Rafael (1:30)
+## 3. Escalonamento das instâncias EC2: Bernardo (1:30)
 
 **Tela:** console EC2 → Auto Scaling Groups → `pokemart-general`, aba ECS → Capacity providers, terminal.
 
@@ -108,7 +108,7 @@ Daniel abre e fecha o vídeo. A criação em SP fica por último porque amarra t
 
 ---
 
-## 6. Criação completa em SP + encerramento: Daniel (1:45)
+## 6. Criação completa em SP + encerramento: Rafael (1:45)
 
 **Tela:** editor com `infra/`, terminal com `terraform`, gravação acelerada do `apply`.
 
