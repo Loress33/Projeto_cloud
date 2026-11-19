@@ -100,6 +100,29 @@ Um único `apply` faz tudo, na ordem certa:
 5. **Serviços** `chat-api` e `order-worker`, com `wait_for_steady_state`: o `apply` só termina com as tasks saudáveis.
 6. Observabilidade.
 
+## Dimensionamento e posicionamento
+
+Vale para as duas regiões (mesmos valores em Ohio).
+
+**Capacidade de uma instância.** Cada `t3.small` registra no ECS **2048 unidades de CPU e 1913 MiB** (os 2 GiB menos o sistema e o agente).
+
+| Task | CPU | Memória reservada / limite | Por quê |
+|---|---|---|---|
+| `chat-api` | 256 | 512 / 768 MiB | Passa a maior parte do tempo esperando o modelo (I/O), então usa pouca CPU. A reserva cobre o uvicorn com o pool do banco; o limite de 768 dá folga para picos sem deixar uma task vazando memória derrubar a instância |
+| `order-worker` | 128 | 256 / 384 MiB | Laço simples de fila e banco |
+
+**A memória é o recurso que limita**, não a CPU. Numa instância cabem 3 `chat-api` (1536 MiB) e 1 `order-worker` (256 MiB), somando 1792 de 1913 MiB, enquanto a CPU reservada fica em 896 de 2048 (44%). Por isso a escala das instâncias olha a reserva de memória. No máximo da escala (8 `chat-api` + 4 workers = 5120 MiB), são precisas 3 instâncias cheias e uma quarta parcial, dentro do máximo de 4 do ASG.
+
+Os limites acima da reserva permitem picos, com um risco calculado: se as 3 `chat-api` de uma instância chegassem a 768 MiB ao mesmo tempo (2304 MiB), passariam do que a instância tem, e o kernel mataria uma task. O ECS a repõe. Em operação normal, o uso fica perto da reserva.
+
+**Posicionamento: `spread` por zona e depois `binpack` por memória.**
+- O `spread` garante que as 2 réplicas mínimas do `chat-api` fiquem em zonas diferentes: a queda de uma zona não derruba o serviço.
+- Dentro de cada zona, o `binpack` enche uma instância antes de usar outra. Isso deixa instâncias **vazias**, e só instâncias vazias podem sair: o capacity provider usa *managed termination protection* e nunca remove uma instância que tenha tasks. Observado em São Paulo: com as tasks espalhadas por 3 instâncias, a quarta ficou vazia por mais de 1 h sem ser removida. Depois da drenagem, as tasks ficaram em 2 instâncias e o capacity provider removeu uma vazia (4 → 3).
+
+**Alvo de 80% no capacity provider.** O ASG é ajustado para N = ⌈M ÷ 0,8⌉, em que M é o número de instâncias com tasks. Com tasks em 3 instâncias, ele mantém 4, ou seja, uma instância de folga.
+- Vantagem medida: na carga, o `chat-api` foi de 2 para 8 tasks em 30 s, sem esperar uma instância nova subir (3 a 5 min).
+- Custo: uma `t3.small` ociosa boa parte do tempo. Com alvo de 100% não haveria folga, mas cada pico de tasks esperaria uma instância nova.
+
 ## Dependências regionais e como foram tratadas
 
 | Dependência | Como o código resolve |
