@@ -1,3 +1,5 @@
+> **Atenção:** este resumo foi o roteiro inicial, com o modelo (Ollama) numa instância com GPU. A conta não tinha cota de GPU e o modelo passou a ser a API da NVIDIA. O que está no ar está em [Etapa1_Ohio.md](Etapa1_Ohio.md) e [Etapa2_SaoPaulo.md](Etapa2_SaoPaulo.md).
+
 # Antes de começar
 
 Este resumo coloca o Pokémart TCG no ar na AWS em **us-east-2 (Ohio)**, usando só a AWS CLI (a etapa 1 do projeto proíbe Terraform). São 12 passos; cada um tem os comandos para copiar e colar e uma linha **Confira** para saber se deu certo.

@@ -21,14 +21,15 @@ resource "aws_sns_topic_subscription" "email" {
 locals {
   namespace = "Pokemart"
   metric_filters = {
-    app-errors        = { log = var.api_log_group, pattern = "{ $.level = \"ERROR\" }", metric = "AppErrors", value = "1", unit = "Count" }
-    llm-errors        = { log = var.api_log_group, pattern = "{ $.msg = \"llm_error\" }", metric = "LLMErrors", value = "1", unit = "Count" }
-    llm-latency       = { log = var.api_log_group, pattern = "{ $.msg = \"llm_call\" }", metric = "LLMLatencyMs", value = "$.latency_ms", unit = "Milliseconds" }
-    invented-orders   = { log = var.api_log_group, pattern = "{ $.msg = \"agent_invented_order_id\" }", metric = "AgentInventedOrderId", value = "1", unit = "Count" }
-    orders-created    = { log = var.api_log_group, pattern = "{ ($.msg = \"event_published\") && ($.event_type = \"order.created\") }", metric = "OrdersCreated", value = "1", unit = "Count" }
-    orders-confirmed  = { log = var.worker_log_group, pattern = "{ $.msg = \"order_confirmed\" }", metric = "OrdersConfirmed", value = "1", unit = "Count" }
-    revenue-confirmed = { log = var.worker_log_group, pattern = "{ $.msg = \"order_confirmed\" }", metric = "RevenueConfirmedBRL", value = "$.total_brl", unit = "None" }
-    worker-errors     = { log = var.worker_log_group, pattern = "{ $.level = \"ERROR\" }", metric = "WorkerErrors", value = "1", unit = "Count" }
+    app-errors          = { log = var.api_log_group, pattern = "{ $.level = \"ERROR\" }", metric = "AppErrors", value = "1", unit = "Count" }
+    llm-errors          = { log = var.api_log_group, pattern = "{ $.msg = \"llm_error\" }", metric = "LLMErrors", value = "1", unit = "Count" }
+    llm-latency         = { log = var.api_log_group, pattern = "{ $.msg = \"llm_call\" }", metric = "LLMLatencyMs", value = "$.latency_ms", unit = "Milliseconds" }
+    invented-orders     = { log = var.api_log_group, pattern = "{ $.msg = \"agent_invented_order_id\" }", metric = "AgentInventedOrderId", value = "1", unit = "Count" }
+    orders-created      = { log = var.api_log_group, pattern = "{ ($.msg = \"event_published\") && ($.event_type = \"order.created\") }", metric = "OrdersCreated", value = "1", unit = "Count" }
+    orders-confirmed    = { log = var.worker_log_group, pattern = "{ $.msg = \"order_confirmed\" }", metric = "OrdersConfirmed", value = "1", unit = "Count" }
+    revenue-confirmed   = { log = var.worker_log_group, pattern = "{ $.msg = \"order_confirmed\" }", metric = "RevenueConfirmedBRL", value = "$.total_brl", unit = "None" }
+    worker-errors       = { log = var.worker_log_group, pattern = "{ $.level = \"ERROR\" }", metric = "WorkerErrors", value = "1", unit = "Count" }
+    order-event-missing = { log = var.worker_log_group, pattern = "{ $.msg = \"order_event_missing\" }", metric = "OrderEventMissing", value = "1", unit = "Count" }
   }
 }
 
@@ -52,9 +53,11 @@ resource "aws_cloudwatch_log_metric_filter" "this" {
 locals {
   alb = { LoadBalancer = var.alb_arn_suffix }
   alarms = {
-    AppErrors            = { ns = local.namespace, metric = "AppErrors", stat = "Sum", dims = {}, op = "GreaterThanOrEqualToThreshold", threshold = 5, period = 300, evals = 1, points = 1 }
-    LLMErrors            = { ns = local.namespace, metric = "LLMErrors", stat = "Sum", dims = {}, op = "GreaterThanOrEqualToThreshold", threshold = 5, period = 300, evals = 1, points = 1 }
-    WorkerErrors         = { ns = local.namespace, metric = "WorkerErrors", stat = "Sum", dims = {}, op = "GreaterThanOrEqualToThreshold", threshold = 5, period = 300, evals = 1, points = 1 }
+    AppErrors    = { ns = local.namespace, metric = "AppErrors", stat = "Sum", dims = {}, op = "GreaterThanOrEqualToThreshold", threshold = 5, period = 300, evals = 1, points = 1 }
+    LLMErrors    = { ns = local.namespace, metric = "LLMErrors", stat = "Sum", dims = {}, op = "GreaterThanOrEqualToThreshold", threshold = 5, period = 300, evals = 1, points = 1 }
+    WorkerErrors = { ns = local.namespace, metric = "WorkerErrors", stat = "Sum", dims = {}, op = "GreaterThanOrEqualToThreshold", threshold = 5, period = 300, evals = 1, points = 1 }
+    # Pedido confirmado pela reconciliação: o evento order.created não chegou à fila.
+    OrderEventMissing    = { ns = local.namespace, metric = "OrderEventMissing", stat = "Sum", dims = {}, op = "GreaterThanOrEqualToThreshold", threshold = 1, period = 300, evals = 1, points = 1 }
     alb-5xx              = { ns = "AWS/ApplicationELB", metric = "HTTPCode_Target_5XX_Count", stat = "Sum", dims = local.alb, op = "GreaterThanOrEqualToThreshold", threshold = 5, period = 60, evals = 3, points = 2 }
     alb-latency-p95      = { ns = "AWS/ApplicationELB", metric = "TargetResponseTime", stat = "p95", dims = local.alb, op = "GreaterThanThreshold", threshold = 30, period = 300, evals = 2, points = 2 }
     alb-unhealthy        = { ns = "AWS/ApplicationELB", metric = "UnHealthyHostCount", stat = "Maximum", dims = merge(local.alb, { TargetGroup = var.target_group_arn_suffix }), op = "GreaterThanOrEqualToThreshold", threshold = 1, period = 60, evals = 3, points = 2 }

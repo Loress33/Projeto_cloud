@@ -2,7 +2,38 @@
 
 O mesmo ambiente da [etapa 1](Etapa1_Ohio.md), recriado do zero em São Paulo **só com Terraform**: nenhum recurso importado, nenhum passo no console e nada lido de Ohio. O código está em `infra/`.
 
-Endereço público: **http://pokemart-1445087142.sa-east-1.elb.amazonaws.com**
+Endereço público: **http://pokemart-5980065.sa-east-1.elb.amazonaws.com (muda a cada recriação: `terraform output url`)**
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+  user([Cliente]) -->|HTTP 80| alb[ALB pokemart<br/>sub-redes públicas 1a/1b]
+  subgraph vpc[VPC pokemart-vpc 10.0.0.0/16, criada pelo Terraform]
+    alb --> api1[chat-api<br/>sa-east-1a]
+    alb --> api2[chat-api<br/>sa-east-1b]
+    subgraph ecs[Cluster ECS pokemart: ASG pokemart-general, t3.small, sub-redes de aplicação]
+      api1
+      api2
+      worker[order-worker<br/>+ reconciliação]
+    end
+    api1 & api2 -->|5432| rds[(RDS PostgreSQL 18<br/>pokemart-db, Multi-AZ<br/>sub-redes de dados)]
+    worker -->|5432| rds
+    api1 & api2 -->|order.created| sqs[[SQS pokemart-order-events]]
+    sqs --> worker
+    sqs -. 3 falhas .-> dlq[[DLQ pokemart-order-events-dlq]]
+    nat[NAT Gateway] 
+    s3ep[Endpoint S3]
+  end
+  api1 & api2 -->|HTTPS via NAT| nvidia[API da NVIDIA]
+  ecr[(ECR sa-east-1<br/>pokemart/chat-api:hash)] -. imagem .-> ecs
+  sm[(Secrets Manager: senha do RDS<br/>SSM: chave do modelo)] -. segredos .-> ecs
+  ecs -. logs .-> cw[CloudWatch<br/>logs, métricas, 18 alarmes, painel]
+  cw --> sns[SNS pokemart-alarms]
+  tf[[Terraform<br/>estado no S3 sa-east-1]] -. cria .-> vpc
+```
+
+O fluxo de compra é o mesmo de Ohio. A única novidade de comportamento é a **reconciliação**: se a publicação de `order.created` falhar depois de o pedido ser gravado, o `order-worker` confirma sozinho os pedidos `PENDING` com mais de 5 minutos e registra `order_event_missing` (alarme `pokemart-OrderEventMissing`).
 
 ## Estrutura
 
@@ -11,7 +42,10 @@ infra/
 ├── scripts/
 │   ├── bootstrap-state.sh   # cria o bucket do estado remoto na região (idempotente)
 │   ├── push_image.sh        # build + push da imagem para o ECR da região
-│   └── run_seed.sh          # task avulsa que cria as tabelas e carrega o catálogo
+│   ├── run_seed.sh          # task avulsa que cria as tabelas e carrega o catálogo
+│   ├── sem_ohio.sh          # roda um comando com us-east-2 bloqueado (prova de portabilidade)
+│   ├── check_deploy.sh      # confere o ambiente (Ohio ou, com AWS_REGION=sa-east-1, São Paulo)
+│   └── demo.sh              # cenários da Parte 5 nas duas regiões
 ├── modules/
 │   ├── network/             # VPC, 3 camadas de sub-redes em N zonas, IGW, NAT, endpoint S3, SGs
 │   ├── data/                # RDS (senha gerenciada pelo RDS), SQS + DLQ, chave do modelo no SSM
@@ -20,7 +54,7 @@ infra/
 │   ├── alb/                 # ALB público, target group, listener
 │   ├── ecs_fleet/           # Launch Template + ASG + Capacity Provider
 │   ├── ecs_service/         # log group + task definition + serviço + auto scaling (usado 2x)
-│   └── observability/       # metric filters, 17 alarmes, SNS, painel, consultas, CloudTrail
+│   └── observability/       # metric filters, 18 alarmes, SNS, painel, consultas, CloudTrail
 └── envs/saopaulo/
     ├── main.tf              # compõe os módulos, cluster e carga do catálogo
     ├── variables.tf         # tudo que muda entre ambientes, com padrões
@@ -50,6 +84,12 @@ terraform destroy -var-file=saopaulo.tfvars        # derruba tudo, inclusive ima
 ```
 
 O `destroy` também pede `TF_VAR_llm_api_key` (qualquer valor serve).
+
+Para provar que nada depende de Ohio, rode o `apply` com `us-east-2` bloqueado (exporte a chave antes):
+
+```bash
+../../scripts/sem_ohio.sh terraform apply -auto-approve -var-file=saopaulo.tfvars
+```
 
 Um único `apply` faz tudo, na ordem certa:
 
@@ -86,39 +126,61 @@ Um único `apply` faz tudo, na ordem certa:
 | Catálogo carregado à mão | Task avulsa no próprio `apply` | Sem passo manual |
 | Sub-redes com CIDR digitado | `cidrsubnet()` a partir de `vpc_cidr` | Portabilidade |
 
-Igual a Ohio: 2 zonas, ALB público com health check em `/health/ready`, instâncias em sub-redes privadas com 1 NAT, banco em sub-redes sem internet, RDS Multi-AZ, `t3.small` de 2 a 4, `chat-api` de 2 a 8 tasks (requisições por target 30 e CPU 60%), `order-worker` de 1 a 4 (mensagens na fila 10), 8 metric filters, 17 alarmes, painel, 3 consultas salvas do Logs Insights e o modelo na API da NVIDIA.
+Igual a Ohio: 2 zonas, ALB público com health check em `/health/ready`, instâncias em sub-redes privadas com 1 NAT, banco em sub-redes sem internet, RDS Multi-AZ, `t3.small` de 2 a 4, `chat-api` de 2 a 8 tasks (requisições por target 30 e CPU 60%), `order-worker` de 1 a 4 (mensagens na fila 10), 9 metric filters, 18 alarmes, painel, 3 consultas salvas do Logs Insights e o modelo na API da NVIDIA.
 
 ## Verificação
 
-Rodada em 19/11/2026, logo após o `apply`:
+### Ciclo completo, sem Ohio (19/11/2026)
 
-| Teste | Resultado |
+| Passo | Resultado |
 |---|---|
-| `terraform plan` depois do `apply` | `No changes` (idempotente) |
+| `terraform destroy` | 106 recursos apagados em 6 min 10 s, sem erro nem passo manual. Sobrou só o bucket do estado (esperado) |
+| `infra/scripts/sem_ohio.sh terraform apply ...` | Do zero, com **toda chamada a `us-east-2` negada** (role temporária com `Deny` por `aws:RequestedRegion`): 108 recursos em 18 min 57 s, sem passo manual. A role é apagada no fim |
+| `terraform plan` depois do `apply` | `No changes` |
+| `AWS_REGION=sa-east-1 infra/scripts/check_deploy.sh` | Tudo ✔: 3 camadas de sub-redes em 2 zonas, SGs, RDS, segredo gerenciado, imagem no ECR de `sa-east-1`, 4 roles, 2 alvos `healthy`, `chat-api` 2/2, `order-worker` 1/1, catálogo pelo ALB |
 | Varredura de Ohio: `grep -rnEi "us-east-2\|ami-…\|vpc-…\|sg-…\|[0-9]{12}" infra --include=*.tf --include=*.tfvars` | Vazia |
-| Imagem da task definition | `…dkr.ecr.sa-east-1.amazonaws.com/pokemart/chat-api:b90607fdd49f` |
-| `/health/ready` e catálogo pelo ALB | `{"status":"ready"}`; busca por "charizard" devolve as cartas |
-| Serviços e alvos | `chat-api` 2/2, `order-worker` 1/1, 2 alvos `healthy` |
-| `demo.sh jornada` | Pedido `PKM-CD0E7AFE` criado pela conversa e `CONFIRMED` pelo worker via SQS |
-| RDS | Multi-AZ, principal em `sa-east-1b`, espera em `sa-east-1a` |
-| Alarmes | 17 criados (13 `OK`, 4 sem dados ainda); inscrição de e-mail aguardando confirmação |
+| Drift | Um `demo.sh llm-fora/llm-volta` registra task definitions pela CLI; o `plan` seguinte aponta a diferença e um `apply` volta à revisão do código |
 
-Problemas achados no primeiro `apply` e já corrigidos no código:
+Durante o `apply`, a carga do catálogo falhou na 1ª tentativa com `AccessDenied` ao ler o segredo (a política da role de execução tinha acabado de ser criada e o IAM ainda não tinha propagado) e passou na 2ª, sozinha: o `run_seed.sh` repete quando a task para sem o container chegar a rodar. Também por isso a rotação da senha usa `rotate_immediately = false`: a rotação imediata trocava a senha enquanto a carga conectava.
 
-1. **Carga do catálogo com `AccessDenied` no segredo.** A política da role de execução depende do ARN do segredo, que só existe quando o RDS termina (~15 min), e a carga rodava segundos depois, antes de o IAM propagar a política. O `run_seed.sh` agora repete a task quando ela para sem o container chegar a rodar.
-2. **Senha trocada no meio da carga.** O `aws_secretsmanager_secret_rotation` gira a senha na hora por padrão; a carga conectou com a senha anterior. Agora usa `rotate_immediately = false` e só muda o agendamento.
+### Demonstrações da Parte 5 em São Paulo
 
-Falta ensaiar o ciclo completo `destroy` → `apply` do zero (critério A da rubrica): ele não foi rodado depois das correções.
+Monitor (`demo.sh monitor`, 1 requisição por segundo no catálogo) ligado o tempo todo: **2.324 requisições, 0 erros** em todos os cenários abaixo.
 
-## Demonstrações
+| Cenário | Resultado |
+|---|---|
+| `jornada` | Pedido `PKM-02D7550E` criado pela conversa e `CONFIRMED` pelo worker via SQS |
+| `idempotencia` | Mesmo `message_id`: mesma conversa, `replayed: true`, 0,06 s |
+| `duplicidade` | Evento reentregue: `order_already_processed`, pedido inalterado |
+| `falha-task` | Task do `chat-api` parada; o ECS repôs em ~30 s; 62 requisições na janela, 0 erros |
+| `drenar` | A instância escolhida estava vazia (era a que o capacity provider tinha acabado de lançar): 0 tasks a mover; o ASG repôs a instância em ~30 s; 353 requisições, 0 erros. Na apresentação, repita numa instância com tasks |
+| `carga 40 300` | 147.010 requisições em 5 min (490 req/s), p50 0,07 s, p95 0,17 s, 0 erros. O alarme de `ALBRequestCountPerTarget` disparou ao fim dos 5 min e levou o `chat-api` de 2 para 8 tasks, todas `RUNNING` em 30 s |
+| `capacidade 11` | 11 tasks não cabem em 3 `t3.small`: o capacity provider subiu o ASG de 3 para 4 instâncias (alarme do managed scaling às 13:20:25) e as 11 tasks rodaram. `demo.sh normal` devolve os limites 2 a 8 |
+| `dlq` | Mensagem inválida: 3 tentativas, uma por minuto, depois DLQ; alarme `pokemart-dlq-not-empty` em `ALARM` |
+| `evento-perdido` | Worker parado, pedido `PKM-4E804DFE` criado, fila esvaziada (o evento se perdeu). Com o worker de volta, a reconciliação confirmou o pedido 5 min depois (`order_event_missing`) e o alarme `pokemart-OrderEventMissing` disparou |
+| `llm-fora` / `llm-volta` | Chat `503` amigável, catálogo `200`; ao voltar, o chat responde |
 
-O `demo.sh` da etapa 1 funciona em São Paulo trocando os nomes:
+Não rodados em São Paulo (o modo automático do agente bloqueia ações que derrubam recursos; foram ensaiados em Ohio): `falha-instancia`, `failover-db` e `drenar` numa instância com tasks. Comandos:
 
 ```bash
 export AWS_REGION=sa-east-1 ALB_NAME=pokemart TG_NAME=pokemart-api DB_ID=pokemart-db
-infra/scripts/demo.sh jornada
+infra/scripts/demo.sh monitor            # num terminal à parte
+infra/scripts/demo.sh drenar
+infra/scripts/demo.sh falha-instancia
+getent hosts $(cd infra/envs/saopaulo && terraform output -raw db_address)   # IP antes
+infra/scripts/demo.sh failover-db
+getent hosts $(cd infra/envs/saopaulo && terraform output -raw db_address)   # IP depois: deve mudar de sub-rede
+```
+
+## Demonstrações
+
+O `demo.sh` funciona nas duas regiões trocando os nomes:
+
+```bash
+export AWS_REGION=sa-east-1 ALB_NAME=pokemart TG_NAME=pokemart-api DB_ID=pokemart-db
+infra/scripts/demo.sh            # lista os cenários
 ```
 
 ## Custo
 
-Ligado, o ambiente cobra principalmente NAT, ALB, RDS Multi-AZ e 2 `t3.small`, e São Paulo é mais cara que Ohio. Fora das apresentações, rode `terraform destroy` e recrie com `apply` quando precisar (cerca de 25 min, quase todos do RDS Multi-AZ).
+Ligado, o ambiente cobra principalmente NAT, ALB, RDS Multi-AZ e 2 `t3.small`, e São Paulo é mais cara que Ohio. Fora das apresentações, rode `terraform destroy` e recrie com `apply` quando precisar (cerca de 19 min, quase todos do RDS Multi-AZ; o `destroy` leva 6 min).

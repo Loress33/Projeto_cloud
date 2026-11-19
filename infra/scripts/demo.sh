@@ -41,6 +41,16 @@ chat() {  # mensagem [conversation_id] [message_id]
     '{message:$m} + (if $c != "" then {conversation_id:$c} else {} end) + (if $i != "" then {message_id:$i} else {} end)' \
   | curl -s -m 120 -X POST "http://$ALB_DNS/api/chat" -H 'content-type: application/json' -d @-
 }
+novo_pedido() {  # conversa de venda até o pedido; deixa o número em $order
+  local r conv
+  r=$(chat "Oi! Vocês têm o Charizard ex Double Rare da coleção 151?"); conv=$(jq -r .conversation_id <<<"$r")
+  echo "  Ash: $(jq -r '.reply[:200]' <<<"$r")..."
+  chat "Quero 1 unidade. Quanto fica?" "$conv" >/dev/null
+  r=$(chat "Pode fechar. Meu nome é Cliente Demo, email demo@example.com. Confirmo o pedido." "$conv")
+  order=$(jq -r '.order_ids[0] // empty' <<<"$r")
+  [[ -n $order ]] || { echo "  o modelo não criou o pedido; resposta: $(jq -r .reply <<<"$r")"; exit 1; }
+  echo "  pedido: $order"
+}
 set_llm_url() {  # registra nova revisão do chat-api com outro LLM_BASE_URL e faz o deploy
   local td tmp
   tmp=$(mktemp)
@@ -78,13 +88,7 @@ estado)  # visão rápida de serviços, frota e alvos do ALB
 
 jornada)  # 5.1: conversa -> pedido no RDS -> evento no SQS -> worker confirma
   titulo "Conversa de venda"
-  r=$(chat "Oi! Vocês têm o Charizard ex Double Rare da coleção 151?"); conv=$(jq -r .conversation_id <<<"$r")
-  echo "  Ash: $(jq -r '.reply[:200]' <<<"$r")..."
-  chat "Quero 1 unidade. Quanto fica?" "$conv" >/dev/null
-  r=$(chat "Pode fechar. Meu nome é Cliente Demo, email demo@example.com. Confirmo o pedido." "$conv")
-  order=$(jq -r '.order_ids[0] // empty' <<<"$r")
-  [[ -n $order ]] || { echo "  o modelo não criou o pedido; resposta: $(jq -r .reply <<<"$r")"; exit 1; }
-  echo "  pedido: $order"
+  novo_pedido
   titulo "Status logo após criar"; curl -s "http://$ALB_DNS/api/orders/$order" | jq -c '{order_id, status, total_brl}'
   sleep 15
   titulo "Status depois do worker"; curl -s "http://$ALB_DNS/api/orders/$order" | jq -c '{order_id, status, total_brl}'
@@ -118,9 +122,11 @@ normal)  # volta a escala do chat-api para 2..8 (o scale-in das instâncias leva
   servicos ;;
 
 drenar)  # 5.3: drenagem -> substituição de uma instância, sem erro para o cliente
-  ci=$(aws ecs list-container-instances --cluster $CLUSTER --status ACTIVE --query 'containerInstanceArns[0]' --output text)
-  iid=$(aws ecs describe-container-instances --cluster $CLUSTER --container-instances "$ci" --query 'containerInstances[0].ec2InstanceId' --output text)
-  titulo "Drenando $iid"
+  # A instância com mais tasks: drenar uma vazia não mostra nada.
+  read -r ci iid n < <(aws ecs describe-container-instances --cluster $CLUSTER \
+    --container-instances $(aws ecs list-container-instances --cluster $CLUSTER --status ACTIVE --query 'containerInstanceArns' --output text) \
+    --query 'containerInstances[].[containerInstanceArn,ec2InstanceId,runningTasksCount]' --output text | sort -k3 -nr | head -1)
+  titulo "Drenando $iid ($n tasks)"
   aws ecs update-container-instances-state --cluster $CLUSTER --container-instances "$ci" --status DRAINING >/dev/null
   while :; do
     n=$(aws ecs describe-container-instances --cluster $CLUSTER --container-instances "$ci" --query 'containerInstances[0].runningTasksCount' --output text)
@@ -176,6 +182,22 @@ worker-parado)  # 5.7 falha parcial: pedidos ficam PENDING na fila, sem perda ne
 worker-volta)
   aws ecs update-service --cluster $CLUSTER --service order-worker --desired-count 1 --query 'service.desiredCount' --output text
   echo "  a fila esvazia e os pedidos viram CONFIRMED" ;;
+
+evento-perdido)  # 5.7 falha parcial: o evento do pedido se perde; a reconciliação do worker confirma mesmo assim
+  titulo "Worker parado e pedido novo"
+  aws ecs update-service --cluster $CLUSTER --service order-worker --desired-count 0 --query 'service.desiredCount' --output text >/dev/null
+  aws ecs wait services-stable --cluster $CLUSTER --services order-worker
+  novo_pedido
+  titulo "Evento perdido: fila esvaziada antes de o worker ler"
+  aws sqs purge-queue --queue-url "$QUEUE_URL"
+  curl -s "http://$ALB_DNS/api/orders/$order" | jq -c '{order_id, status}'
+  titulo "Worker de volta; a reconciliação confirma pedidos PENDING com mais de 5 min"
+  aws ecs update-service --cluster $CLUSTER --service order-worker --desired-count 1 --query 'service.desiredCount' --output text >/dev/null
+  for _ in $(seq 40); do
+    st=$(curl -s "http://$ALB_DNS/api/orders/$order" | jq -r .status)
+    echo "  $(date +%T) $order: $st"; [[ $st == CONFIRMED ]] && break; sleep 20
+  done
+  aws logs tail /ecs/$APP/order-worker --since 15m | grep -E "order_event_missing|order_confirmed" | grep "$order" | cut -c1-250 ;;
 
 llm-fora)  # 5.7 dependência indisponível: o chat responde 503 amigável; catálogo e pedidos seguem
   set_llm_url "http://10.255.255.1/v1" 5

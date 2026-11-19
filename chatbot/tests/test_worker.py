@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import select
 
@@ -38,3 +40,21 @@ def test_worker_fails_for_unknown_order(db):
 
 def test_worker_ignores_other_event_types(db):
     worker.handle({"type": "order.cancelled", "data": {}})
+
+
+def test_reconcile_confirms_only_old_pending_orders(db):
+    # Evento perdido (publicação falhou após o commit): sem reconciliação o
+    # pedido ficaria PENDING para sempre.
+    order = _pending_order(db)
+    created = order.created_at
+
+    assert worker.reconcile(now=created + timedelta(minutes=1)) == 0  # ainda dentro do prazo da fila
+    assert _status(db, order) == "PENDING"
+
+    assert worker.reconcile(now=created + timedelta(minutes=10)) == 1
+    assert _status(db, order) == "CONFIRMED"
+
+    # Rodar de novo (ou o evento chegar atrasado) não confirma duas vezes.
+    assert worker.reconcile(now=created + timedelta(minutes=10)) == 0
+    worker.handle({"type": "order.created", "data": {"order_id": order.public_id}})
+    assert _status(db, order) == "CONFIRMED"
