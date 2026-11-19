@@ -77,6 +77,8 @@ flowchart LR
 
 ## Elasticidade em dois níveis
 
+O raciocínio por trás dos valores de CPU, memória, posicionamento e alvo do capacity provider está em [Etapa2_SaoPaulo.md → Dimensionamento e posicionamento](Etapa2_SaoPaulo.md#dimensionamento-e-posicionamento); os valores são os mesmos nas duas regiões.
+
 | Nível | Mecanismo | Configuração |
 |---|---|---|
 | 1. Tasks | Application Auto Scaling | `chat-api`: requisições por target (alvo 30/min) **e** CPU (alvo 60%), 2 a 8 tasks. `order-worker`: mensagens visíveis na fila (alvo 10), 1 a 4 tasks |
