@@ -96,3 +96,17 @@ def test_database_outage_returns_503(monkeypatch):
     response = TestClient(app).get("/api/cards?q=charizard")
     assert response.status_code == 503
     assert response.json() == {"detail": "database unavailable"}
+
+
+def test_exhausted_connection_pool_returns_503(monkeypatch):
+    from fastapi.testclient import TestClient
+    from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+
+    from app.main import app
+
+    def busy(*_args, **_kwargs):
+        raise PoolTimeoutError("QueuePool limit reached")
+
+    monkeypatch.setattr(services, "search_cards", busy)
+    response = TestClient(app).get("/api/cards?q=charizard")
+    assert response.status_code == 503

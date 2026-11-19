@@ -92,6 +92,9 @@ resource "aws_ecs_cluster_capacity_providers" "this" {
 # --- Configuração comum às tasks -------------------------------------------------------
 
 locals {
+  # Orçamento de conexões do banco (db.t3.micro aceita ~80): chat-api até
+  # 8 tasks x (5 + 3) = 64, order-worker até 4 x 2 = 8, carga 1. Total 73.
+  # Ao subir o máximo de tasks, confira essa conta (ou use uma classe maior).
   db_env = {
     AWS_REGION    = var.region
     DB_HOST       = module.data.db_address
@@ -226,9 +229,10 @@ module "order_worker" {
   memory_reservation = 256
   task_role_arn      = module.iam.order_worker_task_role_arn
   execution_role_arn = module.iam.task_exec_role_arn
-  environment        = local.db_env
-  secrets            = local.db_secrets
-  health_check       = local.worker_health_check
+  # Processa uma mensagem por vez: 2 conexões bastam (orçamento do banco no main.tf)
+  environment  = merge(local.db_env, { DB_POOL_SIZE = "2", DB_MAX_OVERFLOW = "0" })
+  secrets      = local.db_secrets
+  health_check = local.worker_health_check
 
   min_capacity          = var.worker_min_tasks
   max_capacity          = var.worker_max_tasks
