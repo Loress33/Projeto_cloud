@@ -7,10 +7,11 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app import services
@@ -51,6 +52,14 @@ def get_agent() -> SalesAgent:
         max_steps=settings.agent_max_steps,
         history_max_messages=settings.history_max_messages,
     )
+
+
+@app.exception_handler(OperationalError)
+async def database_unavailable(_: Request, exc: OperationalError):
+    # Banco fora do ar (failover do RDS, rede): 503 diz ao cliente e ao ALB que é
+    # temporário e vale tentar de novo; 500 pareceria defeito da aplicação.
+    log.error("database_unavailable", extra={"ctx": {"error": str(exc)[:300]}})
+    return JSONResponse(status_code=503, content={"detail": "database unavailable"})
 
 
 @app.middleware("http")

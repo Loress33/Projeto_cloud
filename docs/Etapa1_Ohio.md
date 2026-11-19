@@ -51,7 +51,7 @@ flowchart LR
 | | Sub-redes privadas de aplicação | `projeto-subnet-private1-us-east-2a` (10.0.1.0/24), `projeto-subnet-private2-us-east-2b` (10.0.5.0/24): instâncias do ECS, saída pelo NAT |
 | | Sub-redes de dados | `RDS-Pvt-subnet-1/2/3` (2a, 2c, 2b): sem rota para a internet |
 | | Internet Gateway, NAT Gateway, endpoint de gateway do S3 | Um NAT só (na 2a), para reduzir custo |
-| Segurança | SG `Web Security Group` | ALB: 80 aberto à internet |
+| Segurança | SG `Web Security Group` | ALB: 80 aberto à internet. A 443 também está liberada, mas sem listener: a conexão é recusada na hora. Navegadores de celular tentam HTTPS antes de HTTP, e com a porta fechada em silêncio esperavam o tempo limite inteiro antes de voltar para HTTP |
 | | SG `pokemart-ecs` | Instâncias: portas dinâmicas 32768-65535 só a partir do SG do ALB |
 | | SG `rds-ec2-1` | Banco: 5432 só a partir de `pokemart-ecs` |
 | Entrada | ALB `ProjELB`, listener 80, target group `ProjectGroup` | Health check `/health/ready` (testa o banco) a cada 15 s; desligamento em 30 s |
@@ -60,7 +60,7 @@ flowchart LR
 | | ASG `pokemart-general` | mín 2, máx 4, nas duas sub-redes privadas |
 | | Serviço `chat-api` | 2 a 8 tasks; 256 CPU, 512/768 MiB; espalhadas por zona (`spread`) e depois `binpack` por memória; circuit breaker com rollback |
 | | Serviço `order-worker` | 1 a 4 tasks; 128 CPU, 256/384 MiB; health check por heartbeat |
-| Imagens | ECR `pokemart/chat-api` | Tags `v1` a `v4`; scan na publicação. O worker usa a mesma imagem |
+| Imagens | ECR `pokemart/chat-api` | Tags `v1` a `v5`; scan na publicação. O worker usa a mesma imagem |
 | Dados | RDS `database-projeto` | PostgreSQL 18, `db.t3.micro`, Multi-AZ (principal em `us-east-2a`, réplica em espera em `us-east-2c`), backup de 7 dias, criptografado, privado |
 | Mensageria | SQS `pokemart-order-events` + DLQ `pokemart-order-events-dlq` | Long polling de 20 s, visibilidade de 60 s, `maxReceiveCount` 3, criptografia SSE |
 | Segredos | Parameter Store `/pokemart/llm-api-key`, `/pokemart/db-password` | SecureString, injetados pelo ECS como variáveis |
@@ -69,8 +69,8 @@ flowchart LR
 | | `pokemart-chat-api-task-role` | Aplicação: só `sqs:SendMessage` na fila |
 | | `pokemart-order-worker-task-role` | Aplicação: só receber, apagar e alterar visibilidade na fila |
 | Observabilidade | Log groups `/ecs/pokemart/chat-api` e `/ecs/pokemart/order-worker` | JSON, retenção de 14 dias, `request_id` em cada linha |
-| | 8 metric filters (namespace `Pokemart`) | Erros, latência do LLM e métricas de negócio: pedidos criados, confirmados, faturamento |
-| | 17 alarmes → SNS `pokemart-alarms` (e-mail lorenzoa@al.insper.edu.br) | Ver [Runbook](Runbook.md) |
+| | 9 metric filters (namespace `Pokemart`) | Erros, eventos perdidos, latência do LLM e métricas de negócio: pedidos criados, confirmados, faturamento |
+| | 18 alarmes → SNS `pokemart-alarms` (e-mail lorenzoa@al.insper.edu.br) | Ver [Runbook](Runbook.md) |
 | | Painel `pokemart` | Tasks, reserva do cluster, instâncias, ALB, filas, negócio, LLM, RDS e alarmes |
 | | 3 consultas salvas no Logs Insights | `pokemart/rastrear-request-id`, `pokemart/erros-recentes`, `pokemart/latencia-llm` |
 | Auditoria | CloudTrail `pokemart-trail` | Todas as regiões, validação de integridade, bucket privado `pokemart-cloudtrail-671559748688` |
@@ -133,5 +133,5 @@ Testado com o modelo real (imagem `v4`): 8 de 8 tentativas fora do escopo recusa
 
 ## Pendências
 
-- **Decisão do health check do ALB:** ele usa `/health/ready`, que testa o banco. Uma queda do banco curta (como o failover, ≈ 22 s) passa sem reiniciar tasks; uma queda acima de 45 s faria o ECS substituir as tasks à toa, porque o problema não está nelas. A alternativa é usar `/health` (só o processo) no ALB; mantivemos `/health/ready` para tirar de rotação uma task que perdeu o banco sozinha. Durante a queda, o catálogo devolve `500`; o ideal seria `503`.
+- **Decisão do health check do ALB:** ele usa `/health/ready`, que testa o banco. Uma queda do banco curta (como o failover, ≈ 22 s) passa sem reiniciar tasks; uma queda acima de 45 s faria o ECS substituir as tasks à toa, porque o problema não está nelas. A alternativa é usar `/health` (só o processo) no ALB; mantivemos `/health/ready` para tirar de rotação uma task que perdeu o banco sozinha. Durante a queda, a API devolve `503` (`database unavailable`) desde a imagem `v5`; antes devolvia `500`.
 - **HTTPS:** o ALB serve só HTTP. HTTPS exige um domínio próprio para emitir o certificado no ACM.

@@ -2,7 +2,14 @@
 
 MVP de comércio conversacional do projeto semestral de Computação em Nuvem. O cliente conversa com o **Ash**, um vendedor de IA generativa, que consulta o catálogo real, monta orçamentos e registra pedidos no banco.
 
-Este repositório contém **apenas o código base da aplicação**. A arquitetura AWS (ECS/EC2, ALB, RDS, SQS, Terraform) ainda vai ser definida pelo grupo; o código já foi escrito pensando nela (ver [Preparado para a AWS](#preparado-para-a-aws)).
+O repositório tem a aplicação e a infraestrutura AWS das duas etapas do projeto:
+
+| Etapa | Região | Como foi criada | Documento |
+|---|---|---|---|
+| 1 | `us-east-2` (Ohio) | Console e AWS CLI | [docs/Etapa1_Ohio.md](docs/Etapa1_Ohio.md) |
+| 2 | `sa-east-1` (São Paulo) | Terraform (`infra/`) | [docs/Etapa2_SaoPaulo.md](docs/Etapa2_SaoPaulo.md) |
+
+Operação e incidentes: [docs/Runbook.md](docs/Runbook.md). Os guias `docs/Tutorial_AWS_Pokemart` e `docs/Deploy_AWS_Resumo` foram o roteiro inicial (com o modelo rodando em GPU na AWS); a arquitetura no ar usa a API da NVIDIA, como explicam os documentos das etapas.
 
 ## Estrutura
 
@@ -10,6 +17,11 @@ Este repositório contém **apenas o código base da aplicação**. A arquitetur
 .
 ├── docker-compose.yml        # ambiente local: Postgres + Ollama + chatbot
 ├── .env.example
+├── docs/                     # etapas 1 e 2, runbook, roteiro
+├── infra/
+│   ├── modules/              # módulos Terraform (rede, dados, IAM, ECR, ALB, frota, serviços, observabilidade)
+│   ├── envs/saopaulo/        # ambiente da etapa 2
+│   └── scripts/              # estado remoto, push de imagem, carga, checagem, demonstrações, prova sem Ohio
 └── chatbot/
     ├── Dockerfile
     ├── requirements.txt

@@ -2,6 +2,8 @@
 # Demonstrações da Parte 5 do guia (escala, ciclo de vida, falhas, mensageria),
 # adaptadas ao deploy real em us-east-2: serviços chat-api e order-worker, LLM na
 # API da NVIDIA, ALB ProjELB, banco database-projeto.
+# Para o ambiente do Terraform em São Paulo:
+#   AWS_REGION=sa-east-1 ALB_NAME=pokemart TG_NAME=pokemart-api DB_ID=pokemart-db infra/scripts/demo.sh <cenário>
 #
 # Deixe um terminal com "demo.sh monitor" e rode os cenários em outro.
 # uso: infra/scripts/demo.sh <cenário> [args]   (sem argumentos lista os cenários)
@@ -12,10 +14,12 @@ export AWS_DEFAULT_REGION=$AWS_REGION
 export AWS_PAGER=""
 APP=pokemart
 CLUSTER=pokemart
-DB_ID=database-projeto
+DB_ID=${DB_ID:-database-projeto}
+ALB_NAME=${ALB_NAME:-ProjELB}
+TG_NAME=${TG_NAME:-ProjectGroup}
 DIR=$(cd "$(dirname "$0")" && pwd)
 
-ALB_DNS=$(aws elbv2 describe-load-balancers --names ProjELB --query 'LoadBalancers[0].DNSName' --output text)
+ALB_DNS=$(aws elbv2 describe-load-balancers --names $ALB_NAME --query 'LoadBalancers[0].DNSName' --output text)
 QUEUE_URL=$(aws sqs get-queue-url --queue-name $APP-order-events --query QueueUrl --output text)
 DLQ_URL=$(aws sqs get-queue-url --queue-name $APP-order-events-dlq --query QueueUrl --output text)
 
@@ -36,6 +40,16 @@ chat() {  # mensagem [conversation_id] [message_id]
   jq -nc --arg m "$1" --arg c "${2:-}" --arg i "${3:-}" \
     '{message:$m} + (if $c != "" then {conversation_id:$c} else {} end) + (if $i != "" then {message_id:$i} else {} end)' \
   | curl -s -m 120 -X POST "http://$ALB_DNS/api/chat" -H 'content-type: application/json' -d @-
+}
+novo_pedido() {  # conversa de venda até o pedido; deixa o número em $order
+  local r conv
+  r=$(chat "Oi! Vocês têm o Charizard ex Double Rare da coleção 151?"); conv=$(jq -r .conversation_id <<<"$r")
+  echo "  Ash: $(jq -r '.reply[:200]' <<<"$r")..."
+  chat "Quero 1 unidade. Quanto fica?" "$conv" >/dev/null
+  r=$(chat "Pode fechar. Meu nome é Cliente Demo, email demo@example.com. Confirmo o pedido." "$conv")
+  order=$(jq -r '.order_ids[0] // empty' <<<"$r")
+  [[ -n $order ]] || { echo "  o modelo não criou o pedido; resposta: $(jq -r .reply <<<"$r")"; exit 1; }
+  echo "  pedido: $order"
 }
 set_llm_url() {  # registra nova revisão do chat-api com outro LLM_BASE_URL e faz o deploy
   local td tmp
@@ -69,18 +83,12 @@ estado)  # visão rápida de serviços, frota e alvos do ALB
   titulo "Serviços"; servicos
   titulo "Frota"; frota
   titulo "Alvos do ALB"
-  aws elbv2 describe-target-health --target-group-arn "$(aws elbv2 describe-target-groups --names ProjectGroup --query 'TargetGroups[0].TargetGroupArn' --output text)" \
+  aws elbv2 describe-target-health --target-group-arn "$(aws elbv2 describe-target-groups --names $TG_NAME --query 'TargetGroups[0].TargetGroupArn' --output text)" \
     --query 'TargetHealthDescriptions[].[Target.Id,Target.Port,TargetHealth.State]' --output text | sed 's/^/  /' ;;
 
 jornada)  # 5.1: conversa -> pedido no RDS -> evento no SQS -> worker confirma
   titulo "Conversa de venda"
-  r=$(chat "Oi! Vocês têm o Charizard ex Double Rare da coleção 151?"); conv=$(jq -r .conversation_id <<<"$r")
-  echo "  Ash: $(jq -r '.reply[:200]' <<<"$r")..."
-  chat "Quero 1 unidade. Quanto fica?" "$conv" >/dev/null
-  r=$(chat "Pode fechar. Meu nome é Cliente Demo, email demo@example.com. Confirmo o pedido." "$conv")
-  order=$(jq -r '.order_ids[0] // empty' <<<"$r")
-  [[ -n $order ]] || { echo "  o modelo não criou o pedido; resposta: $(jq -r .reply <<<"$r")"; exit 1; }
-  echo "  pedido: $order"
+  novo_pedido
   titulo "Status logo após criar"; curl -s "http://$ALB_DNS/api/orders/$order" | jq -c '{order_id, status, total_brl}'
   sleep 15
   titulo "Status depois do worker"; curl -s "http://$ALB_DNS/api/orders/$order" | jq -c '{order_id, status, total_brl}'
@@ -114,9 +122,11 @@ normal)  # volta a escala do chat-api para 2..8 (o scale-in das instâncias leva
   servicos ;;
 
 drenar)  # 5.3: drenagem -> substituição de uma instância, sem erro para o cliente
-  ci=$(aws ecs list-container-instances --cluster $CLUSTER --status ACTIVE --query 'containerInstanceArns[0]' --output text)
-  iid=$(aws ecs describe-container-instances --cluster $CLUSTER --container-instances "$ci" --query 'containerInstances[0].ec2InstanceId' --output text)
-  titulo "Drenando $iid"
+  # A instância com mais tasks: drenar uma vazia não mostra nada.
+  read -r ci iid n < <(aws ecs describe-container-instances --cluster $CLUSTER \
+    --container-instances $(aws ecs list-container-instances --cluster $CLUSTER --status ACTIVE --query 'containerInstanceArns' --output text) \
+    --query 'containerInstances[].[containerInstanceArn,ec2InstanceId,runningTasksCount]' --output text | sort -k3 -nr | head -1)
+  titulo "Drenando $iid ($n tasks)"
   aws ecs update-container-instances-state --cluster $CLUSTER --container-instances "$ci" --status DRAINING >/dev/null
   while :; do
     n=$(aws ecs describe-container-instances --cluster $CLUSTER --container-instances "$ci" --query 'containerInstances[0].runningTasksCount' --output text)
@@ -134,9 +144,11 @@ falha-task)  # 5.4: para uma task do chat-api; o ECS repõe e a outra réplica s
   sleep 30; titulo "Eventos do serviço"; eventos chat-api; servicos ;;
 
 falha-instancia)  # 5.5: derruba uma instância sem drenagem; dados continuam no RDS
-  iid=$(aws ec2 describe-instances --filters Name=tag:Name,Values=$APP-general Name=instance-state-name,Values=running \
-    --query 'Reservations[0].Instances[0].InstanceId' --output text)
-  titulo "Terminando $iid sem drenagem"
+  # A instância ACTIVE com mais tasks: derrubar uma vazia não mostra nada.
+  read -r iid n < <(aws ecs describe-container-instances --cluster $CLUSTER \
+    --container-instances $(aws ecs list-container-instances --cluster $CLUSTER --status ACTIVE --query 'containerInstanceArns' --output text) \
+    --query 'containerInstances[].[ec2InstanceId,runningTasksCount]' --output text | sort -k2 -nr | head -1)
+  titulo "Terminando $iid ($n tasks) sem drenagem"
   aws ec2 terminate-instances --instance-ids "$iid" --query 'TerminatingInstances[0].CurrentState.Name' --output text
   echo "  esperado: alguns 502/503 no monitor por até ~45 s; depois tudo 200. Acompanhe com: demo.sh estado" ;;
 
@@ -172,6 +184,22 @@ worker-parado)  # 5.7 falha parcial: pedidos ficam PENDING na fila, sem perda ne
 worker-volta)
   aws ecs update-service --cluster $CLUSTER --service order-worker --desired-count 1 --query 'service.desiredCount' --output text
   echo "  a fila esvazia e os pedidos viram CONFIRMED" ;;
+
+evento-perdido)  # 5.7 falha parcial: o evento do pedido se perde; a reconciliação do worker confirma mesmo assim
+  titulo "Worker parado e pedido novo"
+  aws ecs update-service --cluster $CLUSTER --service order-worker --desired-count 0 --query 'service.desiredCount' --output text >/dev/null
+  aws ecs wait services-stable --cluster $CLUSTER --services order-worker
+  novo_pedido
+  titulo "Evento perdido: fila esvaziada antes de o worker ler"
+  aws sqs purge-queue --queue-url "$QUEUE_URL"
+  curl -s "http://$ALB_DNS/api/orders/$order" | jq -c '{order_id, status}'
+  titulo "Worker de volta; a reconciliação confirma pedidos PENDING com mais de 5 min"
+  aws ecs update-service --cluster $CLUSTER --service order-worker --desired-count 1 --query 'service.desiredCount' --output text >/dev/null
+  for _ in $(seq 40); do
+    st=$(curl -s "http://$ALB_DNS/api/orders/$order" | jq -r .status)
+    echo "  $(date +%T) $order: $st"; [[ $st == CONFIRMED ]] && break; sleep 20
+  done
+  aws logs tail /ecs/$APP/order-worker --since 15m | grep -E "order_event_missing|order_confirmed" | grep "$order" | cut -c1-250 ;;
 
 llm-fora)  # 5.7 dependência indisponível: o chat responde 503 amigável; catálogo e pedidos seguem
   set_llm_url "http://10.255.255.1/v1" 5

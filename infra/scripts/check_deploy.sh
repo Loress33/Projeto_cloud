@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Confere se o deploy do Pokémart em us-east-2 está completo e funcionando.
-# Arquitetura: rede/ALB/RDS criados pelo console (projeto-vpc, ProjELB,
-# ProjectGroup, database-projeto) + recursos pokemart-* (ECS, ECR, SQS, IAM).
+# Confere se o deploy do Pokémart está completo e funcionando.
+#   us-east-2 (padrão): etapa 1, rede/ALB/RDS criados pelo console (projeto-vpc,
+#     ProjELB, ProjectGroup, database-projeto) + recursos pokemart-*.
+#   outra região (ex.: AWS_REGION=sa-east-1): etapa 2, tudo criado pelo Terraform.
 # O modelo roda fora da AWS, na API da NVIDIA; a chave fica em /pokemart/llm-api-key.
 # Só faz leituras (describe/list/get): não cria, altera nem apaga nada.
 set -u
@@ -11,11 +12,20 @@ export AWS_DEFAULT_REGION=$AWS_REGION
 export AWS_PAGER=""
 APP=pokemart
 CLUSTER=pokemart
-IMAGE_TAG=${IMAGE_TAG:-v1}
-VPC_NAME=projeto-vpc
-ALB_NAME=ProjELB
-TG_NAME=ProjectGroup
-DB_ID=database-projeto
+if [[ $AWS_REGION == us-east-2 ]]; then
+  VPC_NAME=projeto-vpc; ALB_NAME=ProjELB; TG_NAME=ProjectGroup; DB_ID=database-projeto
+  SUBNETS=(projeto-subnet-public1-us-east-2a projeto-subnet-public2-us-east-2b
+           projeto-subnet-private1-us-east-2a projeto-subnet-private2-us-east-2b)
+  SGS=("$APP-ecs" rds-ec2-1 "Web Security Group")
+  PARAMS=(llm-api-key db-password)
+  ROLE_PREFIX=$APP
+else
+  VPC_NAME=$APP-vpc; ALB_NAME=$APP; TG_NAME=$APP-api; DB_ID=$APP-db
+  SUBNETS=()  # nomes levam a zona: conferidos por camada abaixo
+  SGS=("$APP-alb" "$APP-ecs" "$APP-rds")
+  PARAMS=(llm-api-key)  # a senha do banco é o segredo gerenciado pelo RDS
+  ROLE_PREFIX=$APP-$AWS_REGION
+fi
 
 G=$'\e[32m'; R=$'\e[31m'; Y=$'\e[33m'; B=$'\e[1m'; N=$'\e[0m'
 ok()    { echo "  ${G}✔${N} $*"; }
@@ -34,16 +44,23 @@ ok "conta $ACCOUNT_ID, região $AWS_REGION"
 secao "Rede"
 if VPC_ID=$(q ec2 describe-vpcs --filters Name=tag:Name,Values=$VPC_NAME --query 'Vpcs[0].VpcId'); then
   ok "VPC $VPC_NAME ($VPC_ID)"
-  for s in public1-us-east-2a public2-us-east-2b private1-us-east-2a private2-us-east-2b; do
-    q ec2 describe-subnets --filters Name=vpc-id,Values=$VPC_ID Name=tag:Name,Values=projeto-subnet-$s --query 'Subnets[0].SubnetId' >/dev/null \
-      && ok "sub-rede projeto-subnet-$s" || falta "sub-rede projeto-subnet-$s"
+  for s in "${SUBNETS[@]}"; do
+    q ec2 describe-subnets --filters Name=vpc-id,Values=$VPC_ID Name=tag:Name,Values=$s --query 'Subnets[0].SubnetId' >/dev/null \
+      && ok "sub-rede $s" || falta "sub-rede $s"
   done
+  if [[ ${#SUBNETS[@]} -eq 0 ]]; then
+    for t in public app data; do
+      ZONAS=$(q ec2 describe-subnets --filters Name=vpc-id,Values=$VPC_ID "Name=tag:Name,Values=$APP-$t-*" \
+        --query 'Subnets[].AvailabilityZone' | tr '\t' '\n' | sort -u | tr '\n' ' ')
+      [[ $(wc -w <<<"$ZONAS") -ge 2 ]] && ok "sub-redes $t em: $ZONAS" || falta "sub-redes $t em 2 zonas (${ZONAS:-nenhuma})"
+    done
+  fi
   q ec2 describe-nat-gateways --filter Name=vpc-id,Values=$VPC_ID Name=state,Values=available --query 'NatGateways[0].NatGatewayId' >/dev/null \
     && ok "NAT Gateway" || falta "NAT Gateway disponível"
 else
   falta "VPC $VPC_NAME"
 fi
-for sg in $APP-ecs rds-ec2-1 "Web Security Group"; do
+for sg in "${SGS[@]}"; do
   q ec2 describe-security-groups --filters "Name=group-name,Values=$sg" --query 'SecurityGroups[0].GroupId' >/dev/null \
     && ok "security group $sg" || falta "security group $sg"
 done
@@ -51,12 +68,27 @@ done
 secao "Banco, segredos, fila e logs"
 ST=$(q rds describe-db-instances --db-instance-identifier $DB_ID --query 'DBInstances[0].DBInstanceStatus') \
   && { [[ $ST == available ]] && ok "RDS $DB_ID: $ST" || aviso "RDS $DB_ID: $ST"; } || falta "RDS $DB_ID"
-for p in llm-api-key db-password; do
+for p in "${PARAMS[@]}"; do
   q ssm describe-parameters --parameter-filters Key=Name,Values=/$APP/$p --query 'Parameters[0].Name' >/dev/null \
     && ok "parâmetro /$APP/$p" || falta "parâmetro SSM /$APP/$p"
 done
-q ecr describe-images --repository-name $APP/chat-api --image-ids imageTag=$IMAGE_TAG --query 'imageDetails[0].imageDigest' >/dev/null \
-  && ok "imagem $APP/chat-api:$IMAGE_TAG no ECR" || falta "imagem $APP/chat-api:$IMAGE_TAG no ECR"
+if [[ $AWS_REGION != us-east-2 ]]; then
+  SECRET=$(q rds describe-db-instances --db-instance-identifier $DB_ID --query 'DBInstances[0].MasterUserSecret.SecretArn') \
+    && ok "senha do banco no Secrets Manager (gerenciada pelo RDS)" || falta "segredo gerenciado do RDS"
+fi
+# A imagem em uso precisa vir do ECR desta região (nunca do de outra).
+if IMAGE=$(q ecs describe-task-definition --task-definition $APP-chat-api --query 'taskDefinition.containerDefinitions[0].image'); then
+  REPO_TAG=${IMAGE#*/}
+  if [[ $IMAGE != *".dkr.ecr.$AWS_REGION.amazonaws.com/"* ]]; then
+    falta "imagem $IMAGE fora do ECR de $AWS_REGION"
+  elif q ecr describe-images --repository-name "${REPO_TAG%:*}" --image-ids imageTag="${IMAGE##*:}" --query 'imageDetails[0].imageDigest' >/dev/null; then
+    ok "imagem $REPO_TAG no ECR de $AWS_REGION"
+  else
+    falta "imagem $REPO_TAG não está no ECR"
+  fi
+else
+  falta "task definition $APP-chat-api"
+fi
 for f in order-events order-events-dlq; do
   q sqs get-queue-url --queue-name $APP-$f --query QueueUrl >/dev/null && ok "fila SQS $APP-$f" || falta "fila SQS $APP-$f"
 done
@@ -71,7 +103,7 @@ done
 
 secao "Permissões (IAM)"
 for r in ecs-instance-role task-exec-role chat-api-task-role order-worker-task-role; do
-  q iam get-role --role-name $APP-$r --query Role.RoleName >/dev/null && ok "role $APP-$r" || falta "role $APP-$r"
+  q iam get-role --role-name $ROLE_PREFIX-$r --query Role.RoleName >/dev/null && ok "role $ROLE_PREFIX-$r" || falta "role $ROLE_PREFIX-$r"
 done
 
 secao "Load balancer"

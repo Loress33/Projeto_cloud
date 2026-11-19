@@ -81,3 +81,18 @@ def test_search_tool_relaxes_wrong_filters_and_shows_sold_out(db):
     # Carta esgotada aparece com stock 0, para o modelo dizer "esgotado".
     result = execute_tool("search_cards", '{"query": "charizard", "set_name": "Base Set"}', ctx)
     assert [(c["name"], c["stock"]) for c in result["cards"]] == [("Charizard (Holo)", 0)]
+
+
+def test_database_outage_returns_503(monkeypatch):
+    from fastapi.testclient import TestClient
+    from sqlalchemy.exc import OperationalError
+
+    from app.main import app
+
+    def down(*_args, **_kwargs):
+        raise OperationalError("SELECT 1", {}, Exception("connection refused"))
+
+    monkeypatch.setattr(services, "search_cards", down)
+    response = TestClient(app).get("/api/cards?q=charizard")
+    assert response.status_code == 503
+    assert response.json() == {"detail": "database unavailable"}

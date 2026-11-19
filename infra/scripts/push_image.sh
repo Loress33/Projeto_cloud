@@ -15,6 +15,14 @@ fi
 REGION=$1; REPO=$2; TAG=$3; CONTEXT=$4; DOCKERFILE=$5
 shift 5
 
+# Login do ECR numa configuração temporária do Docker: o token (12 h) não vai
+# para o credsStore da máquina, que pode nem estar inicializado (ex.: "pass").
+# O DOCKER_HOST preserva o contexto atual (Docker Desktop usa outro socket).
+export DOCKER_HOST=${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}
+DOCKER_CONFIG=$(mktemp -d)
+export DOCKER_CONFIG
+trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+
 aws ecr get-login-password --region "$REGION" \
   | docker login --username AWS --password-stdin "${REPO%%/*}"
 
