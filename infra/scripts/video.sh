@@ -30,7 +30,6 @@ tela()  { printf '\n%s┌─ NA TELA ──────────────�
           for l in "$@"; do printf '%s│%s %s\n' "$Y" "$N" "$l"; done
           printf '%s└────────────────────────────────────────────────────────────%s\n' "$Y" "$N"; }
 pausa() { [[ ${SEM_PAUSA:-0} == 1 ]] && return; read -rp "${B}   [Enter para continuar]${N} " _; }
-sim()   { local r; read -rp "${B}   $* [s/N] ${N}" r; [[ $r == [sSyY]* ]]; }
 erro()  { echo "${R}✘ $*${N}" >&2; }
 demo()  { "$DIR/demo.sh" "$@" || erro "demo.sh $1 terminou com erro (veja acima)"; }
 
@@ -94,7 +93,7 @@ p_preparar() {
 }
 
 p_intro() {
-  parte "0. Introdução: Daniel (0:40)"
+  parte "0. Introdução: Daniel"
   precisa_ambiente
   tela "Mostre o diagrama: $REPO/blob/main/docs/img/arquitetura.svg" \
        "Depois a página do Ash: $URL" \
@@ -103,21 +102,21 @@ p_intro() {
 }
 
 p_mvp() {
-  parte "1. Funcionamento do MVP: Daniel (1:30)"
+  parte "1. Funcionamento do MVP: Daniel"
   precisa_ambiente
-  tela "Chat (~40 s) em $URL:" \
+  tela "Chat em $URL:" \
        "   'Vocês têm o Charizard ex Double Rare da coleção 151?'" \
        "   'Quero 1 unidade, quanto fica?'" \
        "   'Pode fechar. Meu nome é Cliente Demo, email demo@example.com. Confirmo o pedido.'" \
-       "Pedido (~20 s): clique no número PKM-... para abrir o recibo (PENDING, logo depois CONFIRMED)." \
-       "Fluxo assíncrono (~20 s): a API publica order.created no SQS e o order-worker confirma." \
+       "Pedido: clique no número PKM-... para abrir o recibo (PENDING, logo depois CONFIRMED)." \
+       "Fluxo assíncrono: a API publica order.created no SQS e o order-worker confirma." \
        "   Logs do worker: $CONSOLE/cloudwatch/home?region=$AWS_REGION#logsV2:log-groups/log-group/\$252Fecs\$252F$APP\$252Forder-worker" \
        "   SQS: $CONSOLE/sqs/v3/home?region=$AWS_REGION#/queues"
   pausa
-  if sim "Rodar também a jornada pela API (se o chat no navegador falhar ou para mostrar no terminal)?"; then
-    demo jornada
-  fi
-  passo "Robustez (~10 s): a mesma mensagem repetida devolve a resposta gravada, sem chamar o modelo"
+  passo "A mesma jornada pela API: conversa -> pedido no RDS -> evento no SQS -> worker confirma"
+  demo jornada
+  pausa
+  passo "Robustez: a mesma mensagem repetida devolve a resposta gravada, sem chamar o modelo"
   demo idempotencia
   tela "Fale: preço, desconto e estoque vêm do backend, nunca do modelo; a baixa de estoque é condicional;" \
        "o 2º envio voltou com replayed: true. O modelo é a API da NVIDIA (sem cota de GPU; em CPU ~54 s," \
@@ -127,15 +126,15 @@ p_mvp() {
 }
 
 p_tasks() {
-  parte "2. Escalonamento das tasks: João (1:30)"
+  parte "2. Escalonamento das tasks: João"
   precisa_ambiente
-  tela "Política (~25 s): chat-api de 2 a 8 tasks por target tracking, requisições por target (30/min)" \
+  tela "Política: chat-api de 2 a 8 tasks por target tracking, requisições por target (30/min)" \
        "e CPU (60%); order-worker de 1 a 4 pelo tamanho da fila (10 mensagens visíveis por worker)." \
        "Abra as tasks do chat-api: $CONSOLE/ecs/v2/clusters/$CLUSTER/services/chat-api/tasks?region=$AWS_REGION" \
        "e o painel: $CONSOLE/cloudwatch/home?region=$AWS_REGION#dashboards/dashboard/$APP" \
-       "A carga leva 5 min e o alarme mais 1 a 3: grave tudo e acelere na edição (avise 'acelerado')."
+       "A carga leva 5 min e o alarme mais 1 a 3: dá para acelerar na edição (avise 'acelerado')."
   pausa
-  passo "Carga no chat-api (~40 s no vídeo): 40 conexões por 5 min no catálogo"
+  passo "Carga no chat-api: 40 conexões por 5 min no catálogo"
   demo carga 40 300
   passo "Esperando o scale-out (o alarme precisa de 3 minutos acima do alvo)"
   local i a1 a2
@@ -148,7 +147,7 @@ p_tasks() {
        "Fale: no teste em degraus a escala levou ~6 min para reagir, e o gargalo real foi o banco" \
        "(~80 conexões); com o pool de 5+3 por task, os erros caíram de 786 para 15."
   pausa
-  passo "Worker pela fila (~25 s no vídeo): 60.000 entregas duplicadas de um pedido existente"
+  passo "Worker pela fila: 60.000 entregas duplicadas de um pedido existente"
   local p py=""
   p=$(pedido "${1:-}")
   for c in "${PYTHON:-}" "$ROOT/chatbot/.venv/bin/python" python3; do
@@ -170,11 +169,11 @@ p_tasks() {
 }
 
 p_instancias() {
-  parte "3. Escalonamento das instâncias EC2: Bernardo (1:30)"
+  parte "3. Escalonamento das instâncias EC2: Bernardo"
   precisa_ambiente
   local d0 c0 max n i a1 a2 d c
   read -r d0 c0 max < <(asg)
-  tela "Como funciona (~25 s): Launch Template + ASG de t3.small (2 a $max) + capacity provider com" \
+  tela "Como funciona: Launch Template + ASG de t3.small (2 a $max) + capacity provider com" \
        "managed scaling (alvo 80%), termination protection e drenagem gerenciada. A memória limita:" \
        "cabem 3 chat-api e 1 worker por instância (1913 MiB)." \
        "ASG, aba Atividade: $CONSOLE/ec2/home?region=$AWS_REGION#AutoScalingGroupDetails:id=$ASG;view=activity" \
@@ -183,13 +182,13 @@ p_instancias() {
     echo "  A frota já está no máximo ($c0 de $max), provavelmente pela carga da parte 2. Atividades recentes:"
     atividades_asg
     echo "  Para mostrar uma subida, a frota precisa reduzir antes (só saem instâncias vazias; 15 a 25 min)."
-    sim "Esperar a redução e depois subir de novo?" || return
+    echo "  Esperando a redução, que também é escala de EC2: mostre a aba Atividade do ASG."
     for i in $(seq 120); do linha_estado; read -r _ c0 _ < <(asg); (( c0 < max )) && break; sleep 15; done
     (( c0 < max )) || { erro "a frota não reduziu; rode esta parte mais tarde"; return; }
   fi
   n=$(( 3 * c0 + 1 ))   # uma task a mais do que cabe nas instâncias atuais
   pausa
-  passo "Inclusão (~35 s no vídeo): chat-api fixado em $n tasks, mas só cabem $(( 3 * c0 )) nas $c0 instâncias"
+  passo "Inclusão: chat-api fixado em $n tasks, mas só cabem $(( 3 * c0 )) nas $c0 instâncias"
   escala_api "$n" "$n"
   for i in $(seq 60); do
     linha_estado; read -r a1 a2 _ < <(servico chat-api); read -r d c _ < <(asg)
@@ -200,7 +199,7 @@ p_instancias() {
   pausa
   passo "Devolvendo o chat-api aos limites normais (2 a 8)"
   escala_api 2 2; escala_api 2 8; linha_estado
-  passo "Remoção (~30 s no vídeo): histórico do ASG"
+  passo "Remoção: histórico do ASG"
   atividades_asg 8
   tela "Fale: com o binpack as tasks se concentram, sobram instâncias vazias, e só uma instância vazia" \
        "é removida. O scale-in leva ~15 min: mostre uma redução já registrada na aba Atividade" \
@@ -209,23 +208,23 @@ p_instancias() {
 }
 
 p_falhas() {
-  parte "4. Substituição de componentes defeituosos: Lorenzo (1:30)"
+  parte "4. Substituição de componentes defeituosos: Lorenzo"
   precisa_ambiente
   tela "O monitor (video.sh monitor) fica visível a parte toda." \
        "Eventos do chat-api: $CONSOLE/ecs/v2/clusters/$CLUSTER/services/chat-api/events?region=$AWS_REGION" \
        "Alvos do ALB: $CONSOLE/ec2/home?region=$AWS_REGION#TargetGroups:" \
        "ASG, aba Atividade: $CONSOLE/ec2/home?region=$AWS_REGION#AutoScalingGroupDetails:id=$ASG;view=activity"
   pausa
-  passo "Task (~30 s): uma task do chat-api para; o ECS repõe e a réplica da outra zona segura o tráfego"
+  passo "Task: uma task do chat-api para; o ECS repõe e a réplica da outra zona segura o tráfego"
   demo falha-task
   tela "Monitor: 0 erros. Eventos: 'has stopped 1 running tasks' e 'has started 1 tasks'."
   pausa
-  passo "Instância com drenagem (~30 s): as tasks saem antes e o ASG troca a instância"
+  passo "Instância com drenagem: as tasks saem antes e o ASG troca a instância"
   demo drenar
   tela "Mostre a instância em DRAINING (ECS > Infraestrutura) e a troca na aba Atividade do ASG." \
        "Monitor: 0 erros."
   pausa
-  passo "Instância derrubada sem aviso (~30 s)"
+  passo "Instância derrubada sem aviso"
   demo falha-instancia
   local i d c a1 a2 w1 w2
   for i in $(seq 40); do
@@ -239,20 +238,31 @@ p_falhas() {
        "ASG: 'Launching a new EC2 instance ... in response to an unhealthy instance'." \
        "Fale: o health check passou de 15 s × 3 para 10 s × 2 e a janela caiu de ~35 s para ~23 s."
   pausa
-  if sim "Se sobrar tempo: modelo fora do ar (chat 503 amigável, catálogo 200) e de volta (~3 min)?"; then
-    demo llm-fora
-    pausa
-    demo llm-volta
-    echo "  (o llm-fora registra task definitions pela CLI: o próximo terraform plan mostra a diferença)"
-  fi
+  passo "Mensagem inválida na fila: 3 tentativas, depois DLQ e alarme (~3 min)"
+  demo dlq
+  tela "SQS > $APP-order-events-dlq com 1 mensagem: $CONSOLE/sqs/v3/home?region=$AWS_REGION#/queues" \
+       "Alarme $APP-dlq-not-empty indo para ALARM: $CONSOLE/cloudwatch/home?region=$AWS_REGION#alarmsV2:" \
+       "Fale: a mensagem ruim não trava a fila; depois de 3 falhas ela é isolada na DLQ e alguém é avisado."
+  pausa
+  demo limpar-dlq
+  pausa
+  passo "Dependência externa fora do ar: o modelo deixa de responder"
+  demo llm-fora
+  tela "Mande uma mensagem no chat do navegador: resposta amigável de indisponível (503)." \
+       "O catálogo continua abrindo (200) e o monitor segue sem erros." \
+       "Fale: o modelo é tratado como dependência que pode falhar; o resto da loja continua."
+  pausa
+  passo "Modelo de volta"
+  demo llm-volta
+  echo "  (o llm-fora registra task definitions pela CLI: o próximo terraform plan mostra a diferença)"
 }
 
 p_persistencia() {
-  parte "5. Persistência de dados: Rafael (1:15)"
+  parte "5. Persistência de dados: Rafael"
   precisa_ambiente
   local p; p=$(pedido "${1:-}")
   [[ -n $p ]] || { erro "nenhum pedido confirmado nos logs: passe o número (video.sh persistencia PKM-...)"; exit 1; }
-  tela "Onde está o estado (~25 s): as tasks não guardam nada; conversas, catálogo, estoque e pedidos" \
+  tela "Onde está o estado: as tasks não guardam nada; conversas, catálogo, estoque e pedidos" \
        "ficam no RDS PostgreSQL Multi-AZ, em sub-redes sem rota para a internet, criptografado, com" \
        "backup de 7 dias e senha gerada pelo RDS no Secrets Manager." \
        "RDS: $CONSOLE/rds/home?region=$AWS_REGION#database:id=$DB_ID;is-cluster=false"
@@ -262,20 +272,20 @@ p_persistencia() {
     zona_standby:SecondaryAvailabilityZone, backup_dias:BackupRetentionPeriod,
     criptografado:StorageEncrypted, restauravel_ate:LatestRestorableTime}' --output table
   pausa
-  passo "Prova (~30 s): o pedido $p, criado na parte 1, depois de as tasks morrerem na parte 4"
+  passo "Prova: o pedido $p, criado na parte 1, depois de as tasks morrerem na parte 4"
   mostra_pedido "$p"
   tela "Fale: as tasks e uma instância inteira morreram e foram recriadas; o pedido continua CONFIRMED" \
        "com o mesmo total." \
-       "Mensageria (~20 s): fila criptografada; o worker só apaga a mensagem depois de processar; se o" \
+       "Mensageria: fila criptografada; o worker só apaga a mensagem depois de processar; se o" \
        "evento se perder, a reconciliação confirma o pedido PENDING em 5 min e dispara um alarme."
   pausa
-  if sim "Trocar agora todas as tasks dos dois serviços e consultar o pedido de novo (2 a 4 min)?"; then
+  passo "Trocando todas as tasks dos dois serviços (2 a 4 min) e consultando o pedido de novo"
     aws ecs update-service --cluster $CLUSTER --service chat-api --force-new-deployment --query service.serviceName --output text
     aws ecs update-service --cluster $CLUSTER --service order-worker --force-new-deployment --query service.serviceName --output text
     aws ecs wait services-stable --cluster $CLUSTER --services chat-api order-worker; linha_estado
     mostra_pedido "$p"
-  fi
-  if sim "Failover do banco para a outra zona (60 a 120 s; nunca foi medido em São Paulo)?"; then
+  pausa
+  passo "Failover do banco para a outra zona (o banco fica fora de 60 a 120 s)"
     local host ip0 ip st
     host=$(aws rds describe-db-instances --db-instance-identifier $DB_ID --query 'DBInstances[0].Endpoint.Address' --output text)
     ip0=$(getent hosts "$host" | awk '{print $1}'); echo "  IP do primário antes: $ip0"
@@ -289,14 +299,12 @@ p_persistencia() {
       --query 'DBInstances[0].[AvailabilityZone,SecondaryAvailabilityZone]' --output text | awk '{print "  primário agora em", $1, "(standby em", $2 ")"}'
     mostra_pedido "$p"
     tela "Monitor: 503 enquanto o banco troca de zona, depois 200 sozinho." \
-         "RDS > Logs e eventos: 'Multi-AZ instance failover completed'."
-  else
-    tela "Se citar o failover, diga que foi medido em Ohio: 44 s de failover, ~22 s de erros, sem perda de pedidos."
-  fi
+         "RDS > Logs e eventos: 'Multi-AZ instance failover completed'." \
+         "Fale: o pedido sobreviveu à troca do banco de zona; em Ohio o failover levou 44 s, com ~22 s de erros."
 }
 
 p_criacao() {
-  parte "6. Criação completa em SP + encerramento: Rafael (1:45)"
+  parte "6. Criação completa em SP + encerramento: Rafael"
   precisa_aws
   command -v terraform >/dev/null || { erro "Terraform não instalado (precisa ≥ 1.11)"; exit 1; }
   command -v docker >/dev/null || { erro "o apply constrói a imagem: precisa do Docker"; exit 1; }
@@ -307,7 +315,7 @@ p_criacao() {
     read -rsp "${B}   Chave da API da NVIDIA (não aparece na tela): ${N}" TF_VAR_llm_api_key; echo
     export TF_VAR_llm_api_key
   fi
-  passo "Organização (~30 s): módulos que não sabem a região e o ambiente que os compõe"
+  passo "Organização: módulos que não sabem a região e o ambiente que os compõe"
   ls "$ROOT/infra/modules" | sed 's/^/  modules\//'; ls "$TF_DIR" | sed 's/^/  envs\/saopaulo\//'
   tela "Abra no editor infra/modules e infra/envs/saopaulo. O que muda entre ambientes fica em" \
        "saopaulo.tfvars e backend.hcl; o estado fica num bucket S3 criado pelo bootstrap-state.sh."
@@ -327,7 +335,7 @@ p_criacao() {
       echo "  destroy em $(( (SECONDS - t0) / 60 )) min"
     fi
   fi
-  tela "Do zero (~50 s, acelerado): um só apply cria rede, banco, fila, IAM, ALB, ECR, constrói e" \
+  tela "Do zero: um só apply cria rede, banco, fila, IAM, ALB, ECR, constrói e" \
        "publica a imagem, sobe a frota, carrega o catálogo com uma task avulsa, sobe os serviços e a" \
        "observabilidade. Durante o apply, mostre os recursos aparecendo no console (VPC, RDS, ECR, ECS)."
   pausa
@@ -339,13 +347,13 @@ p_criacao() {
     terraform apply -auto-approve -var-file=saopaulo.tfvars || { erro "apply falhou"; exit 1; }
   fi
   echo "  apply em $(( (SECONDS - t0) / 60 )) min"
-  passo "Provas (~25 s)"
+  passo "Provas"
   terraform output
   terraform plan -var-file=saopaulo.tfvars -input=false | tail -3
   "$DIR/check_deploy.sh"
   tela "Números do ciclo de 19/11: destroy de 106 recursos em 6 min 10 s; apply do zero de 108 recursos" \
        "em 18 min 57 s com us-east-2 bloqueado; plan depois: 'No changes'; varredura do código vazia." \
-       "Encerramento (~15 s): o MVP vende, tasks e instâncias escalam sozinhas, o que falha é substituído," \
+       "Encerramento: o MVP vende, tasks e instâncias escalam sozinhas, o que falha é substituído," \
        "os dados vivem no RDS, e o ambiente inteiro nasce de um único terraform apply. Obrigado!"
 }
 
@@ -364,13 +372,13 @@ case ${1:-} in
 uso: bash $0 <parte>
 
   preparar      confere o ambiente e lista as abas do console para deixar abertas
-  intro         0. Introdução (Daniel, 0:40)
-  mvp           1. Funcionamento do MVP (Daniel, 1:30)
-  tasks         2. Escalonamento das tasks (João, 1:30)          [PKM-... opcional]
-  instancias    3. Escalonamento das instâncias EC2 (Bernardo, 1:30)
-  falhas        4. Substituição de componentes defeituosos (Lorenzo, 1:30)
-  persistencia  5. Persistência de dados (Rafael, 1:15)          [PKM-... opcional]
-  criacao       6. Criação completa em SP + encerramento (Rafael, 1:45)
+  intro         0. Introdução (Daniel)
+  mvp           1. Funcionamento do MVP (Daniel)
+  tasks         2. Escalonamento das tasks (João)          [PKM-... opcional]
+  instancias    3. Escalonamento das instâncias EC2 (Bernardo)
+  falhas        4. Substituição de componentes defeituosos (Lorenzo)
+  persistencia  5. Persistência de dados (Rafael)          [PKM-... opcional]
+  criacao       6. Criação completa em SP + encerramento (Rafael)
 
   monitor       num 2º terminal durante a gravação (1 requisição/s ao site)
   estado        serviços, frota e alvos do ALB agora
