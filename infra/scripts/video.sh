@@ -53,7 +53,7 @@ asg() {  # -> "desejado em_serviço máximo"
 }
 escala_api() {  # min max: limites do auto scaling do chat-api
   aws application-autoscaling register-scalable-target --service-namespace ecs --resource-id service/$CLUSTER/chat-api \
-    --scalable-dimension ecs:service:DesiredCount --min-capacity "$1" --max-capacity "$2"
+    --scalable-dimension ecs:service:DesiredCount --min-capacity "$1" --max-capacity "$2" >/dev/null
 }
 atividades_asg() {
   aws autoscaling describe-scaling-activities --auto-scaling-group-name $ASG --max-items ${1:-4} \
@@ -303,6 +303,35 @@ p_persistencia() {
          "Fale: o pedido sobreviveu à troca do banco de zona; em Ohio o failover levou 44 s, com ~22 s de erros."
 }
 
+p_restaurar() {
+  parte "Restaurar: desfaz o que uma parte interrompida deixou fora do normal"
+  precisa_ambiente
+  local cis url n w
+  passo "Máquinas presas em drenagem"
+  cis=$(aws ecs list-container-instances --cluster $CLUSTER --status DRAINING --query 'containerInstanceArns' --output text)
+  if [[ -n $cis && $cis != None ]]; then
+    aws ecs update-container-instances-state --cluster $CLUSTER --container-instances $cis --status ACTIVE >/dev/null \
+      && echo "  voltaram a ACTIVE: $(wc -w <<<"$cis")"
+  else
+    echo "  nenhuma"
+  fi
+  passo "Modelo de IA"
+  url=$(aws ecs describe-task-definition --task-definition "$(aws ecs describe-services --cluster $CLUSTER --services chat-api --query 'services[0].taskDefinition' --output text)" \
+    --query "taskDefinition.containerDefinitions[0].environment[?name=='LLM_BASE_URL'].value | [0]" --output text)
+  if [[ $url == https://integrate.api.nvidia.com/v1 ]]; then echo "  ok ($url)"; else echo "  apontando para $url: voltando"; demo llm-volta; fi
+  passo "DLQ"
+  n=$(aws sqs get-queue-attributes --queue-url "$(aws sqs get-queue-url --queue-name $APP-order-events-dlq --query QueueUrl --output text)" \
+    --attribute-names ApproximateNumberOfMessages --query Attributes.ApproximateNumberOfMessages --output text)
+  if (( n > 0 )); then demo limpar-dlq; else echo "  vazia"; fi
+  passo "Escala e serviços"
+  escala_api 2 8
+  read -r _ w _ < <(servico order-worker)
+  (( w == 0 )) && aws ecs update-service --cluster $CLUSTER --service order-worker --desired-count 1 --query service.desiredCount --output text >/dev/null
+  echo "  aguardando os serviços estabilizarem..."
+  aws ecs wait services-stable --cluster $CLUSTER --services chat-api order-worker
+  demo estado
+}
+
 p_criacao() {
   parte "6. Criação completa em SP + encerramento: Rafael"
   precisa_aws
@@ -368,6 +397,7 @@ case ${1:-} in
   criacao)      p_criacao ;;
   monitor)      exec "$DIR/demo.sh" monitor ;;
   estado)       exec "$DIR/demo.sh" estado ;;
+  restaurar)    p_restaurar ;;
   *) cat <<EOF
 uso: bash $0 <parte>
 
@@ -382,6 +412,7 @@ uso: bash $0 <parte>
 
   monitor       num 2º terminal durante a gravação (1 requisição/s ao site)
   estado        serviços, frota e alvos do ALB agora
+  restaurar     depois de interromper uma parte: desfaz drenagem, modelo fora, DLQ e limites de escala
 
 Grave a parte 3 antes da 2: a carga da parte 2 pode deixar a frota no máximo.
 Sem PKM-..., as partes 2 e 5 usam o último pedido confirmado (lido dos logs do worker).
